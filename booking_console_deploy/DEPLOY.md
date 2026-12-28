@@ -3,7 +3,7 @@
 ## 本服务器实际部署（2026-12-28）
 
 - 目录：`/opt/booking_console_deploy/`；systemd：`booking-console`（`/usr/bin/python3 server.py`，监听 `127.0.0.1:8765`）。
-- **存储已改为 Redis**：原 `tasks.jsonl` 不再使用，任务完整状态写入 `booking:task:<id>`，时间索引 `booking:tasks`（ZSET）；环境变量 `BOOKING_REDIS_URL` / `BOOKING_REDIS_PREFIX` 可配。
+- **网站 = 纯存储层（2026-12-28 更新）**：原 `tasks.jsonl` 不再使用，提交后只写 Redis `booking:task:<id>`、`booking:tasks`（ZSET）、`booking:pending`（LIST 队列），初始 `state=pending`；不再调用 ADB 或底座，所有执行类接口返回 501。外部程序建 SSH 隧道 `ssh -N -L 16379:127.0.0.1:6379 root@206.187.209.62` 后连 `redis://127.0.0.1:16379/0`，`BLPOP booking:pending` 领取任务。
 - 公网入口：`http://xsxs.de5.net/booking/`，nginx Basic Auth（用户 `booking`，密码 `/etc/nginx/.htpasswd_booking`）；前端及 `latest_shot` 使用相对 `api/...` 路径。
 - 云服务器无 adb，任务会按设计置为 `blocked`；真正挂号需连手机的本机底座或 Worker。
 - 完整表结构与数据来源见 `/opt/DOCS/数据结构与数据来源.md` §7。

@@ -158,10 +158,10 @@
           </label>
           <label class="check">
             <input type="checkbox" id="autoAuthorized" required>
-            <span>我授权自动执行环境检查、页面截图、导航与查号；<strong>不含</strong>验证码/人脸/支付密码代输，提交挂号与点击立即支付仍需单独确认。</span>
+            <span>我确认所填就诊人信息与实际就诊人本人一致，并了解本表单<strong>仅保存任务数据到 Redis</strong>，后续由外部处理程序读取执行。</span>
           </label>
 
-          <button class="btn full" type="submit" id="submitBtn" style="margin-top:8px">提交并启动挂号</button>
+          <button class="btn full" type="submit" id="submitBtn" style="margin-top:8px">提交并保存任务</button>
         </form>
       </div>
 
@@ -183,7 +183,7 @@
         <div class="status-panel">
           <div id="statusBadge"><span class="badge idle"><span class="dot"></span>等待提交</span></div>
           <div class="big" id="statusBig">尚未提交任务</div>
-          <div class="desc" id="statusDesc">填写左侧信息并提交后，这里显示成功、失败或运行中。</div>
+          <div class="desc" id="statusDesc">填写左侧信息并提交后，任务存入 Redis；外部处理程序读取后在这里显示处理状态。</div>
         </div>
       </div>
     </div>
@@ -329,7 +329,7 @@ $('#taskForm').addEventListener('submit', async e => {
     $('#idNumber').value = '';
     lastTaskId = d.task.id;
     renderStatus(d.task);
-    toast('已提交，正在运行');
+    toast('已保存到 Redis，等待处理程序读取');
   } catch(err){ toast(err.message, true); }
   finally { btn.disabled = false; }
 });
@@ -338,7 +338,8 @@ $('#taskForm').addEventListener('submit', async e => {
 function renderStatus(t){
   const cls = t.display_status === 'success' ? 'ok'
             : t.display_status === 'failed' ? 'danger' : 'warn';
-  const label = t.display_status === 'success' ? '成功'
+  const label = t.state === 'pending' || t.state === 'queued' ? '待处理'
+              : t.display_status === 'success' ? '成功'
               : t.display_status === 'failed' ? '失败' : '运行中';
   $('#headStatus').innerHTML = `<span class="badge ${cls}"><span class="dot"></span>${label}</span>`;
   $('#statusBadge').innerHTML = `<span class="badge ${cls}"><span class="dot"></span>${label}</span>`;

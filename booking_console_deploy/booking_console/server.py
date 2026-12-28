@@ -1,18 +1,17 @@
 #!/usr/bin/env python3
 """
-挂号任务控制台 - 本地 Web 服务（仅监听 127.0.0.1）
+挂号任务录入控制台 - 纯存储层（仅监听 127.0.0.1，公网经 nginx /booking/）
 
 职责：
-  网页录入就诊人与挂号参数 -> 本机服务校验与脱敏 -> 调用现有两套 booking_helper.py
-  -> ADB 驱动手机 -> 截图回传网页 -> AI/用户看图核对 -> 显式授权提交与支付。
+  网页录入就诊人与挂号参数 -> 服务端校验与脱敏 -> 写入 Redis（booking:task:<id>、
+  booking:tasks 索引、booking:pending 待处理队列）即结束。
+  本服务不执行任何 ADB / 小程序 / 挂号动作；由外部处理程序读取 Redis 并自行处理。
 
 合规护栏（服务端强制，网页无法绕过）：
   1. 就诊人姓名必填，且必须声明「与实际就诊人本人一致」。
-  2. 证件号仅用于提交前本地核对，不落盘、不通过 ADB 输入、不写入日志。
-  3. 任何疑似身份证号/银行卡号/手机号的长数字串，禁止进入 type 命令。
-  4. commit 必须带 confirm=VERIFIED_BY_AI 且医生姓名与就诊人姓名齐备。
-  5. pay 必须带 user_authorized=USER_EXPLICITLY_AUTHORIZED 且已选定支付方式。
-  6. 不提供「申请候补」命令；不代输验证码、人脸、支付密码/指纹。
+  2. 证件号仅用于前端核对，服务端只保留后 4 位，不落盘、不写入日志。
+  3. 任何疑似身份证号/银行卡号/手机号的长数字串，禁止进入任务关键词。
+  4. 执行动作（tap/type/commit/pay 等）由外部处理程序负责，并须自行落实显式授权。
 """
 import json
 import os
@@ -42,6 +41,8 @@ R = redis.Redis.from_url(REDIS_URL, decode_responses=True,
                          socket_connect_timeout=3, socket_timeout=5)
 K_TASK = REDIS_PREFIX + "task:%s"
 K_INDEX = REDIS_PREFIX + "tasks"
+K_PENDING = REDIS_PREFIX + "pending"   # LIST：新任务 id 入队，外部程序可 BLPOP 领取
+STORAGE_ONLY_MSG = "本服务仅负责录入并存储到 Redis，不执行设备操作；请由外部处理程序读取 Redis 处理"
 
 PLATFORMS = {
     "tongren": {
@@ -155,6 +156,10 @@ def append_log(task, level, message):
 
 
 STATUS_TEXT = {
+    "pending": "已保存 · 等待处理程序读取",
+    "queued": "已入队 · 等待处理程序读取",
+    "claimed": "运行中 · 处理程序已领取",
+    "processing": "运行中 · 处理程序执行中",
     "starting": "运行中 · 正在检查手机环境",
     "blocked": "失败 · 设备未就绪，请检查 USB 调试与亮屏解锁",
     "awaiting_miniapp": "运行中 · 正在打开小程序",
@@ -209,39 +214,25 @@ persist_task = save_task
 
 
 def status_snapshot():
-    serial = os.environ.get("BH_SERIAL") or "342794482300293"
-    devices = ""
+    """仅报告 Redis 存储与队列状态，不探测 adb、不调用任何底座。"""
     try:
-        p = subprocess.run(["adb", "devices"], capture_output=True, timeout=10)
-        devices = p.stdout.decode("utf-8", "replace").strip()
-    except Exception as e:
-        devices = f"adb 不可用：{e}"
-    online = any(line.strip().endswith("\tdevice")
-                 for line in devices.splitlines()[1:] if "\t" in line)
-    focus = ""
-    ime = ""
-    wake = ""
-    if online:
-        focus = current_focus()
-        r = run_helper("tongren", ["status"], timeout=20)
-        for line in r["output"].splitlines():
-            if line.startswith("IME="):
-                ime = line[4:]
-        try:
-            p = subprocess.run(["adb", "-s", serial, "shell", "dumpsys", "power"],
-                               capture_output=True, timeout=10)
-            wake = next((l.strip() for l in p.stdout.decode("utf-8", "replace").splitlines()
-                         if "mWakefulness=" in l), "")
-        except Exception:
-            pass
+        R.ping()
+        redis_ok = True
+    except Exception:
+        redis_ok = False
+    counts = {}
+    for t in list_tasks(limit=INDEX_KEEP):
+        counts[t["state"]] = counts.get(t["state"], 0) + 1
     return {
-        "adb_online": online,
-        "serial": serial,
-        "devices": devices,
-        "focus": focus,
-        "ime": ime,
-        "wake": wake,
-        "helpers": {k: v["helper"].exists() for k, v in PLATFORMS.items()},
+        "mode": "storage-only",
+        "redis_ok": redis_ok,
+        "redis_prefix": REDIS_PREFIX,
+        "task_key": K_TASK,
+        "index_key": K_INDEX,
+        "pending_queue": K_PENDING,
+        "pending_count": R.llen(K_PENDING) if redis_ok else 0,
+        "index_count": R.zcard(K_INDEX) if redis_ok else 0,
+        "states": counts,
         "release_rules": {k: v["release"] for k, v in PLATFORMS.items()},
     }
 
@@ -470,13 +461,17 @@ def create_task(payload):
         "expect_date": str(payload.get("expect_date", "")).strip()[:20],
         "payment_method": payment,
         "auto_type": bool(payload.get("auto_type", True)),
-        "state": "starting",
+        "state": "pending",
         "created_at": now(),
         "logs": [],
         "latest_shot": None,
     }
     save_task(task)
-    threading.Thread(target=execute_initial, args=(task,), daemon=True).start()
+    with LOCK:
+        R.rpush(K_PENDING, tid)
+    task["logs"].append({"at": now(), "level": "info",
+                         "message": f"已保存到 Redis（{K_TASK % tid}）并加入 {K_PENDING} 队列，等待外部处理程序读取"})
+    save_task(task)
     return task
 
 
@@ -606,20 +601,8 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_json({"task": public_task(t),
                                     "release_rule": PLATFORMS[t["platform"]]["release"],
                                     "ai_guide": self.ai_guide(t)})
-            elif u.path == "/api/shot":
-                platform = q.get("platform", [""])[0]
-                name = q.get("name", [""])[0]
-                if platform not in PLATFORMS or not SAFE_NAME.match(name):
-                    self.send_json({"error": "非法截图参数"}, 400)
-                    return
-                p = PLATFORMS[platform]["shots"] / f"{name}.png"
-                self.send_file(p, "image/png")
-            elif u.path == "/api/env-check":
-                platform = q.get("platform", ["tongren"])[0]
-                if platform not in PLATFORMS:
-                    self.send_json({"error": "不支持的平台"}, 400)
-                    return
-                self.send_json(run_helper(platform, ["env-check"]))
+            elif u.path in ("/api/shot", "/api/env-check"):
+                self.send_json({"error": STORAGE_ONLY_MSG}, 501)
             else:
                 self.send_json({"error": "not found"}, 404)
         except Exception as e:
@@ -627,26 +610,13 @@ class Handler(BaseHTTPRequestHandler):
 
     @staticmethod
     def ai_guide(task):
-        base = f"http://127.0.0.1:{os.environ.get('CONSOLE_PORT', '8765')}"
         return {
-            "task_data": {
-                "patient_name": task["patient_name"],
-                "mode": task["mode"],
-                "keyword": task["keyword"],
-                "expect_date": task["expect_date"],
-                "payment_method": task["payment_method"],
-            },
-            "release_rule": PLATFORMS[task["platform"]]["release"],
-            "note": "AI 先 GET latest_shot 看图决策，再用 POST /api/tasks/<id>/action 执行单步；"
-                    "提交挂号须 confirm=VERIFIED_BY_AI 且 patient_name 与任务一致；"
-                    "支付须 user_authorized=USER_EXPLICITLY_AUTHORIZED；禁止候补与代输验证码/支付凭证。",
-            "examples": [
-                f"curl -s {base}/api/tasks/{task['id']} | python3 -m json.tool",
-                f"curl -s -X POST {base}/api/tasks/{task['id']}/action "
-                "-H 'Content-Type: application/json' -d '{\"action\":\"shot\"}'",
-                f"curl -s -X POST {base}/api/tasks/{task['id']}/action "
-                "-H 'Content-Type: application/json' -d '{\"action\":\"tap\",\"x\":500,\"y\":1200}'",
-            ],
+            "task_id": task["id"],
+            "redis_key": K_TASK % task["id"],
+            "pending_queue": K_PENDING,
+            "index_key": K_INDEX,
+            "note": "本网站只负责录入并存储到 Redis；外部处理程序 BLPOP booking:pending 领取任务 id，"
+                    "再 GET booking:task:<id> 读取完整任务，处理完成后更新其中的 state / logs 字段。",
         }
 
     def do_POST(self):
@@ -655,57 +625,10 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == "/api/tasks":
                 task = create_task(self.read_json())
                 self.send_json({"task": public_task(task)}, 201)
-            elif u.path == "/api/launch":
-                data = self.read_json()
-                platform = data.get("platform", "tongren")
-                if platform not in PLATFORMS:
-                    raise ValueError("不支持的平台")
-                tid = data.get("task_id")
-                task = None
-                if tid:
-                    task = get_task(tid)
-                result = launch_sequence(platform, task)
-                if data.get("auto_open"):
-                    if "LauncherUI" in result["focus"]:
-                        pr = open_miniapp_by_path(platform, task)
-                        result.update(pr)
-                        result["in_miniapp"] = bool(pr.get("ok"))
-                    else:
-                        result["path_note"] = "当前不在微信首页，未执行固定坐标路径"
-                if task and result["in_miniapp"]:
-                    auto_type_keyword(task)
-                    task["state"] = "ready"
-                    save_task(task)
-                self.send_json({"result": result,
-                                "task": public_task(task) if task else None})
-            elif u.path == "/api/env-check":
-                data = self.read_json()
-                platform = data.get("platform", "tongren")
-                if platform not in PLATFORMS:
-                    raise ValueError("不支持的平台")
-                self.send_json(run_helper(platform, ["env-check"]))
-            elif u.path.startswith("/api/tasks/") and u.path.endswith("/action"):
-                tid = u.path.split("/")[3]
-                t = get_task(tid)
-                if not t:
-                    self.send_json({"error": "任务不存在"}, 404)
-                    return
-                data = self.read_json()
-                data.pop("id_number", None)
-                result = apply_action(t, data)
-                self.send_json({"result": result, "task": public_task(t)},
-                               200 if result["ok"] else 400)
-            elif u.path.startswith("/api/tasks/") and u.path.endswith("/auto-type"):
-                tid = u.path.split("/")[3]
-                t = get_task(tid)
-                if not t:
-                    self.send_json({"error": "任务不存在"}, 404)
-                    return
-                ok = auto_type_keyword(t)
-                if ok:
-                    t["state"] = "ready"
-                    save_task(t)
-                self.send_json({"ok": ok, "task": public_task(t)})
+            elif u.path in ("/api/launch", "/api/env-check") or (
+                    u.path.startswith("/api/tasks/") and
+                    (u.path.endswith("/action") or u.path.endswith("/auto-type"))):
+                self.send_json({"error": STORAGE_ONLY_MSG}, 501)
             elif u.path.startswith("/api/tasks/") and u.path.endswith("/state"):
                 tid = u.path.split("/")[3]
                 t = get_task(tid)
