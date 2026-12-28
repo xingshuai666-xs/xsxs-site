@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% block title %}酒馆 · 角色列表 · {{ site_title }}{% endblock %}
+
+{% block body %}
+<div class="toolbar">
+  <a class="btn" href="/">← 首页</a>
+  <h1 style="margin:0">酒馆 · 角色列表</h1>
+  <span class="spacer" style="flex:1"></span>
+  <label class="btn" style="margin:0">导入卡片
+    <input type="file" accept=".png,.json,image/png,application/json" onchange="importCard(this)" style="display:none">
+  </label>
+  <a class="btn" href="/novel">📖 小说扮演</a>
+  <a class="btn" href="/playground">🧪 测试台</a>
+  <a class="btn" href="/settings">提示词与参数</a>
+  <a class="btn primary" href="/create">＋ 创建角色</a>
+</div>
+
+<div class="sticky-note">
+  <b>提示词侧</b>：主提示词模板、默认规则、<b>历史后指令</b>（贴最后、权重最高）、<b>作者注</b>（插到历史中间）、
+  <b>世界书</b>（关键词触发）、采样参数、字段长度上限，全都能在网页上改 —— 点右上角「提示词与参数」，保存即时生效。<br>
+  <b>角色侧</b>：创建页有 <b>5 套现成角色模板</b>（嘴硬学妹 / 清冷女上司 / 温柔邻家姐姐 / 毒舌损友 / 冷静仿生体），
+  点「套用模板」一次填满设定、对话示例、备用开场白、世界书和音色；也支持导入 <b>SillyTavern 的 V1/V2/V3 卡片</b>（PNG 或 JSON）、
+  导出卡片、AI 生成立绘、一条回复一个音色朗读、以及「换个开场白」。{% if settings_modified %}（提示词已被改过，非出厂默认）{% endif %}<br>
+  进入对话页后，顶部<b>「模型」</b>下拉可在多家中切换（当前可用：
+  {% for p in providers %}<b>{{ p.name }}</b>{% if not loop.last %} / {% endif %}{% endfor %}），切换后下一句即生效。<br>
+  <b>测试台</b>（右上角 🧪）：一个<b>不带任何角色设定</b>的裸对话页，用来横向比模型、比采样参数、比提示词片段，
+  还能单独试生图与配音 —— 想弄清「某个效果到底是模型给的还是角色卡给的」，去那里最快。<br>
+  <b>纯语音模式</b>：对话页右上角有「🔊 纯语音」开关（角色卡右下角那个 🔇 图标也能直接进）。
+  打开后 AI <b>只回语音、不显示文字</b>（想看得点「看文字」），回复本身也会换成口语短句 ——
+  不是把文字念出来，而是让它说能听懂的话。<br>
+  <b>小说扮演</b>（右上角 📖）：传一篇小说进去，自动解析出里面的人物和世界观，勾一个就变成正式角色卡开聊 ——
+  之后的风格档、世界书、音色、纯语音全都能用。
+</div>
+
+{% if not characters %}
+  <div class="card">
+    <p>还没有角色。先去 <a href="/create"><b>创建角色</b></a> 建一个吧。</p>
+  </div>
+{% else %}
+  <div class="grid">
+    {% for c in characters %}
+    <div class="card char-card" data-id="{{ c.id }}">
+      <div class="head">
+        <div class="avatar">
+          {% if c.avatar.startswith('http') %}<img src="{{ c.avatar }}" alt="">{% else %}{{ c.avatar }}{% endif %}
+        </div>
+        <div>
+          <div class="name">{{ c.name }}</div>
+          <div class="hint mono">{{ c.id }}</div>
+        </div>
+      </div>
+      <div class="tagline">{{ c.tagline or (c.description or c.personality)[:60] }}</div>
+      {% if c.tags %}
+      <div class="tags">
+        {% for t in c.tags %}<span class="tag">{{ t }}</span>{% endfor %}
+      </div>
+      {% endif %}
+      <div class="foot">
+        <a class="btn primary" href="/chat/{{ c.id }}">开始对话</a>
+        <a class="btn" href="/chat/{{ c.id }}?voice=1" title="纯语音模式：AI 只回语音">🔊</a>
+        <a class="btn" href="/edit/{{ c.id }}">编辑</a>
+        <button class="btn danger" onclick='delChar({{ c.id | tojson }}, {{ c.name | tojson }})'>删除</button>
+      </div>    </div>
+    {% endfor %}
+  </div>
+{% endif %}
+
+<h2>本机接口自检</h2>
+<div class="card">
+  <div id="health" class="muted">加载中…</div>
+  <div style="margin-top:10px">
+    <button class="btn" onclick="loadHealth()">刷新 /healthz</button>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+async function loadHealth() {
+  const box = document.getElementById('health');
+  try {
+    const r = await fetch('/healthz');
+    const d = await r.json();
+    box.innerHTML = '<pre class="mono" style="margin:0">' + JSON.stringify(d, null, 2) + '</pre>';
+  } catch (e) {
+    box.textContent = '读取失败：' + e;
+  }
+}
+async function delChar(id, name) {
+  if (!confirm('删除角色「' + name + '」？该角色下的所有会话与消息会一并删除。')) return;
+  const r = await fetch('/api/characters/' + encodeURIComponent(id), {method: 'DELETE'});
+  const d = await r.json();
+  if (!r.ok) { alert('删除失败：' + (d.error || r.status)); return; }
+  location.reload();
+}
+
+// ---- 导入 SillyTavern 角色卡（PNG 卡片或 JSON 都行）
+async function importCard(input) {
+  const file = input.files && input.files[0];
+  input.value = '';
+  if (!file) return;
+  const fd = new FormData();
+  fd.append('file', file);
+  try {
+    const r = await fetch('/api/characters/import', {method: 'POST', body: fd});
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { alert('导入失败：' + (d.error || r.status)); return; }
+    alert('已导入角色「' + d.name + '」（' + d.id + '）');
+    location.href = '/edit/' + encodeURIComponent(d.id);
+  } catch (e) { alert('导入失败：' + e); }
+}
+loadHealth();
+</script>
+{% endblock %}

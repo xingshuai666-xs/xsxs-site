@@ -1,0 +1,544 @@
+{% extends "base.html" %}
+{% block title %}政策事件 · {{ site_title }}{% endblock %}
+
+{% block head_extra %}
+<link rel="stylesheet" href="{{ url_for('static', filename='macro.css') }}?v={{ build }}">
+{% endblock %}
+
+{% block bodyclass %}mz-page{% endblock %}
+
+{% block body %}
+<div class="mz-head">
+  <div class="mz-head-main">
+    <h1>政策事件<span class="mz-ver" title="这页的版本（部署时间）。对不上说明你看到的是旧页面，刷新一下">{{ build_label }}</span></h1>
+    <p class="hint">
+      只盯四个源：央行、统计局、证监会、东财 7×24。每条都由两级模型打分
+      （千问粗筛、DeepSeek 精筛），按分数排：<b>≥80 要闻、60–79 值得看、&lt;60 折叠</b>。
+      涨跌播报和个股公告不再进时间线，两融、保证金、交易所规则这类会被保住 ——
+      哪怕标题里没有部委名。
+      <b>没有够格事件的日子，这一页就是空的 —— 那本身就是信息。</b>
+    </p>
+  </div>
+  <div class="mz-head-side">
+    <span class="mz-checked">最后检查 <b id="mzChecked">—</b></span>
+    <span class="mz-next" id="mzNext"></span>
+  </div>
+</div>
+
+<nav class="sk-subnav">
+  <a href="/stocks">← 股票板块</a>
+  <a href="/huijin">汇金持仓</a>
+  <a href="/stock">增持减持</a>
+</nav>
+
+<section class="mz-cards">
+  <div class="mz-card">
+    <span class="mz-k">今日要闻</span>
+    <b class="mz-v" id="mzToday">—</b>
+    <span class="mz-k2" id="mzTodaySub">—</span>
+  </div>
+  <div class="mz-card">
+    <span class="mz-k">近 7 天要闻</span>
+    <b class="mz-v" id="mz7">—</b>
+    <span class="mz-k2">每日平均 <span id="mzAvg">—</span> 条</span>
+  </div>
+  <div class="mz-card">
+    <span class="mz-k">最近一条</span>
+    <b class="mz-v mz-v-sm" id="mzLast">—</b>
+    <span class="mz-k2" id="mzLastSub">—</span>
+  </div>
+  <div class="mz-card">
+    <span class="mz-k">源状态</span>
+    <b class="mz-v mz-v-sm" id="mzSrcOk">—</b>
+    <span class="mz-k2" id="mzSrcSub">—</span>
+  </div>
+</section>
+
+<section class="mz-sec">
+  <div class="mz-sec-head">
+    <h2>今天该看什么</h2>
+    <span class="mz-sec-sub">固定的发布节奏：知道今天没事，比读 900 条快讯有用</span>
+  </div>
+  <div class="mz-cal" id="mzCal"></div>
+</section>
+
+<section class="mz-sec mz-ai" id="mzAi">
+  <div class="mz-sec-head">
+    <h2>事件早读</h2>
+    <span class="mz-sec-sub">过去 24 小时的 A 级事件，压成一段</span>
+    <select class="mz-select" id="mzAiPick" hidden></select>
+  </div>
+  <div class="mz-ai-meta" id="mzAiMeta"></div>
+  <div class="mz-ai-body" id="mzAiBody"></div>
+</section>
+
+<section class="mz-sec">
+  <div class="mz-sec-head">
+    <h2>事件时间线</h2>
+    <div class="mz-tools">
+      <div class="mz-search">
+        <input type="search" id="mzQ" placeholder="搜标题 / 正文…" autocomplete="off">
+        <button type="button" id="mzQClear" hidden title="清除搜索">×</button>
+      </div>
+      <select class="mz-select mz-type" id="mzType" title="按政策类型筛选">
+        <option value="all">全部类型</option>
+        <option value="top">只要闻（≥80 分）</option>
+        <option value="rule">交易制度</option>
+        <option value="overseas">海外</option>
+        <option value="macro">宏观数据</option>
+        <option value="low">含低分（全部）</option>
+      </select>
+      <div class="mz-daypick">
+        <button type="button" class="mz-day-step" id="mzPrevDay" title="前一天">‹</button>
+        <label class="mz-date" title="只看这一天，保留 45 天">
+          <input type="date" id="mzDate" value="{{ today }}" min="{{ earliest }}" max="{{ today }}">
+        </label>
+        <button type="button" class="mz-day-step" id="mzNextDay" title="后一天">›</button>
+        <button type="button" class="mz-date-clear" id="mzDateClear" hidden>回到今天</button>
+      </div>
+    </div>
+  </div>
+  <div class="mz-feed" id="mzList">
+    <div class="mz-empty">加载中…</div>
+  </div>
+</section>
+
+<section class="mz-help">
+  <h3>这页是怎么筛的</h3>
+  <ul>
+    <li><b>两条腿：AI 排序，规则兜底。</b>每条新闻由两级模型打分（千问粗筛 → DeepSeek 精筛），0~100 分，按分数分三档：要闻（≥80）/ 值得看（60~79）/ 低分（&lt;60，默认折叠，切「含低分」可看）。</li>
+    <li><b>同一天内按重要性排，不按时间平铺。</b>先分数、后时间——一条 95 分的两融通知不该被下午一条 62 分的例行数据挤到下面。</li>
+    <li><b>一次只看一天。</b>默认今天，用日期选择器或左右箭头前后翻（保留 45 天）。不再有「3 天 / 7 天 / 30 天」堆在一起的视图——一天的量才读得完。</li>
+    <li><b>机构级别不是分数。</b>交易所、中国结算发的业务规则（两融、保证金、降费）和部委文件同档——它们改的是交易规则本身。反过来，月月都发的统计数据只有 60 出头。</li>
+    <li><b>规则只做兜底，不做门槛。</b>官方源和「印发 / 下调 / 暂停 / 立案 / 保证金 / 融资融券」这类硬动作，无论 AI 打多少分都保底入库。这样模型判错时不会漏掉真新闻。</li>
+    <li><b>低分不是删除。</b>AI 判低分的仍在库里，只是默认折叠。它判错了你切过去就能发现——黑箱吞掉的新闻是查不出来的。</li>
+    <li><b>只标影响面，不标方向。</b>写「资金面」是因为它确实影响资金面；写「利好」是另一回事，那件事没人能负责。</li>
+    <li><b>多 / 空 / 中 只标在 ≥80 分的要闻上。</b>这三个字是模型按「它改了什么」判的，不是股价承诺——收紧、处罚、加税算空，放松、补贴、降门槛算多，看不出方向和只影响个别公司的一律算中。60 分的东西不配谈多空，所以不标。判错请按分数下面的理由自己复核。</li>
+    <li><b>搜索框搜的是标题 + 正文。</b>一条新闻的标题常常只写「利好来了！」，真正的文件名只在正文里，所以两个都搜。搜索时会临时放开类型与分数的筛选、并且跨整个保留期 45 天找——否则「搜不到」和「没抓到」就分不清了，此时日期不生效。</li>
+    <li><b>没有够格的事件就不调早读模型。</b>页面空着，比凑一段「今日市场平稳」诚实。</li>
+  </ul>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var BUILD = "{{ build }}";
+  var TODAY = "{{ today }}";
+  var data = null;
+  var aiItems = [];
+  var type = "all";      // 政策类型（下拉框）
+  var onDate = TODAY;    // 只看哪一天，默认今天
+  var kw = "";           // 搜索词：标题 + 正文（走后端，窗口自动扩到整个保留期）
+
+  function pad(n) { return n < 10 ? "0" + n : "" + n; }
+
+  function setType(t) {
+    type = t;
+    $("mzType").value = t;
+  }
+
+  /* 日期控件的可用性：搜索时整组失效（搜索跨 45 天，某一天没有意义），
+     到了今天就不能再往后翻。禁用比「看着能点但没反应」诚实。 */
+  function syncDayControls() {
+    $("mzDate").disabled = !!kw;
+    $("mzPrevDay").disabled = !!kw;
+    $("mzNextDay").disabled = !!kw || onDate >= TODAY;
+    $("mzDateClear").hidden = !!kw || onDate === TODAY;
+  }
+
+  function setDate(v) {
+    onDate = v || TODAY;
+    $("mzDate").value = onDate;
+    syncDayControls();
+    load();
+  }
+
+  function shiftDay(n) {
+    if (!onDate) return;
+    var d = new Date(onDate + "T12:00:00");
+    d.setDate(d.getDate() + n);
+    var v = d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+    if (v > TODAY) return;
+    setDate(v);
+  }
+
+  /* 事件筛选。默认只放要闻和值得看，低分（<60）要靠「含低分」才看得到——
+     筛掉的不是删除，是可回看的：AI 判错时你能立刻发现。 */
+  function passFilter(ev) {
+    if (type === "low") return true;
+    var t = tierOf(ev);
+    if (type === "top") return t >= 3;
+    if (type === "all") return t >= 2;
+    var tags = ev.tags || (ev.tag ? [ev.tag] : []);
+    if (type === "rule") return tags.indexOf("交易制度") >= 0;
+    if (type === "overseas") {
+      return tags.indexOf("海外科技") >= 0 || tags.indexOf("外贸外资") >= 0;
+    }
+    if (type === "macro") {
+      return tags.some(function (x) {
+        return ["货币政策", "经济数据", "金融数据", "财政"].indexOf(x) >= 0;
+      });
+    }
+    return true;
+  }
+
+  /* ---------- 顶部四张小卡 ---------- */
+  function renderCards(d) {
+    var today = d.today || {};
+    $("mzToday").textContent = today.top == null ? "—" : today.top;
+    $("mzTodaySub").textContent = today.top
+      ? "另有值得看 " + (today.a || 0) + " 条"
+        + (today.low ? "，低分 " + today.low + " 条已折叠" : "")
+      : (today.a ? "今天没有要闻，有 " + today.a + " 条值得看" : "今天还没有够格的事件");
+
+    var week = d.week || { a: 0, days: 7 };
+    $("mz7").textContent = week.top == null ? (week.a == null ? "—" : week.a) : week.top;
+    $("mzAvg").textContent = week.days
+      ? ((week.top == null ? week.a : week.top) / week.days).toFixed(1) : "—";
+
+    var last = d.last || null;
+    if (last) {
+      $("mzLast").textContent = last.ts.slice(5, 16);
+      $("mzLastSub").textContent = last.src_name + " · " + last.title.slice(0, 16) + (last.title.length > 16 ? "…" : "");
+    } else {
+      $("mzLast").textContent = "—";
+      $("mzLastSub").textContent = "库里还没有事件";
+    }
+
+    var st = d.stat || {};
+    if (st.sources) {
+      var ok = !(st.errors && st.errors.length);
+      $("mzSrcOk").textContent = ok ? "全部正常" : (st.errors.length + " 个源异常");
+      $("mzSrcSub").textContent = ok
+        ? (st.kept || 0) + " / " + (st.fetched || 0) + " 条通过筛选"
+        : st.errors.map(function (e) { return e.src; }).join("、") + " 抓取失败";
+      $("mzSrcOk").className = "mz-v mz-v-sm" + (ok ? "" : " is-bad");
+    }
+    if (st.at) $("mzChecked").textContent = st.at.slice(5, 16);
+    $("mzNext").textContent = "每 30 分钟自动抓一次";
+  }
+
+  /* ---------- 发布日历 ---------- */
+  function renderCal(rows) {
+    var box = $("mzCal");
+    box.innerHTML = "";
+    if (!rows || !rows.length) {
+      box.innerHTML = '<div class="mz-empty">今天没有固定日程</div>';
+      return;
+    }
+    rows.forEach(function (r) {
+      var row = document.createElement("div");
+      row.className = "mz-cal-row is-" + r.status;
+
+      var t = document.createElement("span");
+      t.className = "mz-cal-time";
+      t.textContent = r.time;
+
+      var e = document.createElement("span");
+      e.className = "mz-cal-ev";
+      e.textContent = r.event;
+
+      var s = document.createElement("span");
+      s.className = "mz-cal-src";
+      s.textContent = r.src;
+
+      var b = document.createElement("span");
+      b.className = "mz-cal-badge";
+      b.textContent = r.status === "done" ? "已发生"
+        : (r.status === "watch" ? "全天" : "待发布");
+
+      row.appendChild(t); row.appendChild(e); row.appendChild(s); row.appendChild(b);
+      box.appendChild(row);
+    });
+  }
+
+  /* ---------- 事件时间线 ---------- */
+  /* 档位：3=要闻 2=值得看 1=低分。和 macro_watch.tier_of 保持一致。
+     没有 score 的老事件按 level 兜底，避免改造前的条目突然消失。 */
+  function tierOf(ev) {
+    var s = ev.score;
+    if (!s) return ev.level === "A" ? 2 : 1;
+    return s >= 80 ? 3 : (s >= 60 ? 2 : 1);
+  }
+
+  function evNode(ev) {
+    var el = document.createElement("article");
+    el.className = "mz-ev t" + tierOf(ev);
+
+    var main = document.createElement("div");
+    main.className = "mz-ev-main";
+
+    var top = document.createElement("div");
+    top.className = "mz-ev-top";
+    var src = document.createElement("span");
+    src.className = "mz-src";
+    src.textContent = ev.src_name;
+    var tm = document.createElement("span");
+    tm.className = "mz-time";
+    tm.textContent = ev.ts.slice(11, 16) + (ev.date_only ? "（日更）" : "");
+    top.appendChild(src);
+    top.appendChild(tm);
+    if (ev.score) {
+      var sc = document.createElement("span");
+      sc.className = "mz-sc t" + tierOf(ev);
+      sc.textContent = ev.score;
+      sc.title = (ev.why || "AI 打分")
+        + (ev.sc === "f" ? "（DeepSeek 精筛）"
+          : ev.sc === "c" ? "（千问粗筛）" : "（规则兜底）");
+      top.appendChild(sc);
+    }
+
+    /* 标题一行，右边挂「类型 + 多空」：
+       这两样是读标题时的补充信息，跟着标题走比挤在上一行更好扫。 */
+    var row = document.createElement("div");
+    row.className = "mz-ev-row";
+
+    var title = document.createElement(ev.url ? "a" : "span");
+    title.className = "mz-title";
+    title.textContent = ev.title;
+    if (ev.url) {
+      title.href = ev.url;
+      title.target = "_blank";
+      title.rel = "noopener";
+    }
+    row.appendChild(title);
+
+    var side = document.createElement("span");
+    side.className = "mz-ev-side";
+    if (ev.tag) {
+      var tag = document.createElement("span");
+      tag.className = "mz-tag";
+      tag.textContent = ev.tag;
+      side.appendChild(tag);
+    }
+    /* 方向只标在要闻上：60 分的例行数据和「多空」没关系，标了就是误导。
+       模型没给（老事件、或判不出）就不标，不猜。 */
+    var DIRS = { b: ["多", "AI 判断：利多"], r: ["空", "AI 判断：利空"], f: ["中", "AI 判断：中性"] };
+    if ((ev.score || 0) >= 80 && DIRS[ev.dir]) {
+      var dd = document.createElement("span");
+      dd.className = "mz-dir d-" + ev.dir;
+      dd.textContent = DIRS[ev.dir][0];
+      dd.title = DIRS[ev.dir][1];
+      side.appendChild(dd);
+    }
+    if (side.childNodes.length) row.appendChild(side);
+
+    main.appendChild(top);
+    main.appendChild(row);
+    if (ev.impact) {
+      var im = document.createElement("div");
+      im.className = "mz-impact";
+      im.textContent = "影响面：" + ev.impact;
+      main.appendChild(im);
+    }
+
+    el.appendChild(main);
+    return el;
+  }
+
+  function renderFeed(d) {
+    var box = $("mzList");
+    box.innerHTML = "";
+    var groups = d.days || [];
+    var shown = 0, hidden = 0;
+
+    // 搜索先说一句找到几条：这条数是「全库里有没有」，不是「今天有没有」
+    if (kw) {
+      var note = document.createElement("div");
+      note.className = "mz-search-note";
+      note.textContent = "「" + kw + "」在最近 " + (d.keep_days || 45) + " 天里找到 "
+        + (d.hits || 0) + " 条";
+      box.appendChild(note);
+    }
+
+    groups.forEach(function (g) {
+      var items = (g.items || []).filter(passFilter);
+      hidden += (g.items || []).length - items.length;
+      if (!items.length) return;
+      shown += items.length;
+
+      var h = document.createElement("div");
+      h.className = "mz-day";
+      var dt = document.createElement("span");
+      dt.textContent = g.date + (g.date === TODAY ? "（今天）" : "");
+      var n = document.createElement("span");
+      n.className = "mz-day-n";
+      n.textContent = items.length + " 条";
+      h.appendChild(dt); h.appendChild(n);
+      box.appendChild(h);
+
+      items.forEach(function (ev) { box.appendChild(evNode(ev)); });
+    });
+
+    if (!shown) {
+      // 搜索的空结果要说清是「整个保留期都没有」，不是「这一天没有」
+      if (kw) {
+        var em = document.createElement("div");
+        em.className = "mz-empty";
+        em.textContent = "最近 " + (d.keep_days || 45) + " 天里没有匹配「" + kw
+          + "」的事件。换个词，或拆成两三个关键词分别搜。";
+        box.innerHTML = "";
+        box.appendChild(em);
+        return;
+      }
+      var scope = onDate === TODAY ? "今天" : onDate;
+      var msg = scope + "没有符合条件的事件"
+        + (type === "low" ? "" : "。切到「含低分（全部）」可以看到被筛掉的 " + hidden + " 条");
+      box.innerHTML = "";
+      var e2 = document.createElement("div");
+      e2.className = "mz-empty";
+      e2.textContent = msg;
+      box.appendChild(e2);
+    }
+  }
+
+  /* ---------- AI 早读 ---------- */
+  function renderAi(i) {
+    var it = aiItems[i];
+    if (!it) return;
+    // 头一个字段就是日期：这一块可能是几天前那一条，不写日期会被当成今早的
+    var meta = [it.date || "—"];
+    if (it.since) meta.push("覆盖 " + it.since.slice(5, 16) + " 起 24 小时");
+    if (it.a_count != null) meta.push("A 级 " + it.a_count + " 条");
+    if (it.at) meta.push(it.at.slice(5, 16) + " 生成");
+    if (it.model) meta.push(it.model);
+    $("mzAiMeta").textContent = meta.join(" · ");
+
+    var body = $("mzAiBody");
+    body.innerHTML = "";
+    String(it.text || "").split(/\n+/).forEach(function (para) {
+      var t = para.trim();
+      if (!t) return;
+      var p = document.createElement("p");
+      p.textContent = t;
+      body.appendChild(p);
+    });
+  }
+
+  function loadAi() {
+    return fetch("/api/macro/ai?limit=30")
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        var body = $("mzAiBody");
+        if (!d.ok || !d.items || !d.items.length) {
+          // 整块不藏起来：这页的规矩是「没事件就不生成」，得让读者看见这条规矩，
+          // 否则会以为功能坏了。
+          $("mzAiPick").hidden = true;
+          $("mzAiMeta").textContent = "";
+          body.innerHTML = "";
+          var p = document.createElement("p");
+          p.className = "mz-ai-empty";
+          p.textContent = "还没有生成过早读。过去 24 小时没有 A 级事件时，这一块就不写 —— "
+            + "凑一段「今日市场平稳」没有意义。等真有官方动作，第二天早上会自动出现。";
+          body.appendChild(p);
+          return;
+        }
+        aiItems = d.items;
+        var pick = $("mzAiPick");
+        pick.innerHTML = "";
+        pick.hidden = aiItems.length < 2;      // 只有一条就别给下拉了
+        aiItems.forEach(function (it, i) {
+          var o = document.createElement("option");
+          o.value = String(i);
+          o.textContent = it.date || "—";
+          pick.appendChild(o);
+        });
+        renderAi(0);
+      })
+      .catch(function () { $("mzAiBody").innerHTML = ""; });
+  }
+
+  /* ---------- 加载 ---------- */
+  function load() {
+    // 一次只取一天：date 让后端精确过滤那一天（窗口自动扩）。
+    // 搜索时不带 date —— 「到底抓到没有」是回溯问题，得扫整个保留期。
+    var url = "/api/macro?days=1";
+    if (kw) url += "&q=" + encodeURIComponent(kw);
+    else url += "&date=" + encodeURIComponent(onDate);
+    return fetch(url)
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (!d.ok) throw new Error(d.error || "接口失败");
+        data = d;
+        if (d.now) $("mzDate").max = d.now.slice(0, 10);
+        renderCards(d);
+        renderCal(d.calendar);
+        renderFeed(d);
+      })
+      .catch(function (e) {
+        $("mzList").innerHTML = '<div class="mz-empty">读不到数据：' + e.message + "</div>";
+      });
+  }
+
+  $("mzPrevDay").addEventListener("click", function () { shiftDay(-1); });
+  $("mzNextDay").addEventListener("click", function () { shiftDay(1); });
+
+  $("mzDate").addEventListener("change", function () {
+    setDate(this.value || TODAY);
+  });
+
+  $("mzDateClear").addEventListener("click", function () { setDate(TODAY); });
+
+  $("mzType").addEventListener("change", function () {
+    setType(this.value || "all");
+    if (data) renderFeed(data);
+  });
+
+  /* ---------- 搜索：标题 + 正文，窗口拉满保留期 ---------- */
+  var qTimer = null;
+  var typeBeforeSearch = "all";
+
+  function applySearch() {
+    var v = ($("mzQ").value || "").trim();
+    $("mzQClear").hidden = !v;
+    if (v === kw) return;
+    var wasSearching = !!kw;
+    kw = v;
+    if (kw) {
+      // 搜索问的是「到底抓到没有」：类型默认折叠、指定某一天
+      // 都会让匹配项看不见，于是「搜不到」会被误读成「没抓到」。
+      if (!wasSearching) typeBeforeSearch = type;
+      setType("low");
+    } else {
+      setType(typeBeforeSearch || "all");
+    }
+    syncDayControls();
+    load();
+  }
+
+  $("mzQ").addEventListener("input", function () {
+    clearTimeout(qTimer);
+    qTimer = setTimeout(applySearch, 260);      // 打字时别每敲一下就请求一次
+  });
+
+  $("mzQ").addEventListener("keydown", function (e) {
+    if (e.key === "Enter") { clearTimeout(qTimer); applySearch(); }
+    if (e.key === "Escape") { this.value = ""; clearTimeout(qTimer); applySearch(); }
+  });
+
+  $("mzQClear").addEventListener("click", function () {
+    $("mzQ").value = "";
+    clearTimeout(qTimer);
+    applySearch();
+    $("mzQ").focus();
+  });
+  $("mzAiPick").addEventListener("change", function () {
+    renderAi(Number(this.value) || 0);
+  });
+
+  setDate(TODAY);
+  loadAi();
+
+  /* 版本自检：跟汇金那页同一套，部署后提示刷新 */
+  setInterval(function () {
+    fetch("/api/build").then(function (r) { return r.json(); }).then(function (d) {
+      if (d.build && d.build !== BUILD) {
+        $("mzChecked").textContent = "页面有新版本，刷新一下";
+      }
+    }).catch(function () {});
+  }, 90000);
+})();
+</script>
+{% endblock %}

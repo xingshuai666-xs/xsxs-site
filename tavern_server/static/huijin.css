@@ -1,0 +1,1004 @@
+/* 汇金持仓跟踪 —— 数据板块
+   跟酒馆/学堂/增减持共用 style.css 的色板（--panel / --border / --accent），
+   这里只补折线图、公式卡和表格要用的东西。
+   配色按国内习惯：份额增加（净申购）红，减少（净赎回）绿。 */
+
+:root {
+  --hj-up: #c0392b;          /* 份额增加 */
+  --hj-up-soft: #fdeeec;
+  --hj-down: #0e8a54;        /* 份额减少 */
+  --hj-down-soft: #e9f6f0;
+  --hj-line: #185fa5;        /* 折线主色 */
+  --hj-bad: #a32d2d;
+  --hj-num: "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+}
+
+/* ---------------------------------------------------------------- 头部 */
+
+.hj-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin: 10px 0 20px;
+}
+
+.hj-head h1 {
+  margin: 0 0 6px;
+  font-size: 25px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+}
+
+.hj-ver {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--border);
+  color: var(--muted);
+  font-family: var(--hj-num);
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0;
+  vertical-align: 6px;
+}
+
+.hj-head .hint {
+  margin: 0;
+  max-width: 640px;
+  line-height: 1.65;
+}
+
+.hj-head-side {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  white-space: nowrap;
+}
+
+.hj-stamp {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  line-height: 1.3;
+}
+
+.hj-updated {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.hj-updated b {
+  color: var(--text);
+  font-family: var(--hj-num);
+  font-weight: 500;
+}
+
+/* 「什么时候抓的」比「数据到哪天」次要，压小一号挂第二行 */
+.hj-fetched {
+  font-size: 11.5px;
+  color: var(--muted);
+  font-family: var(--hj-num);
+  opacity: .8;
+}
+
+.hj-btn {
+  padding: 7px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--text);
+  font-size: 13px;
+  cursor: pointer;
+  transition: border-color .15s, color .15s;
+}
+
+.hj-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.hj-btn:disabled {
+  opacity: .55;
+  cursor: default;
+}
+
+.hj-btn-wide {
+  min-width: 190px;
+}
+
+.hj-newver {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin: 0 0 14px;
+  padding: 9px 16px;
+  border: 1px solid #f0d9a8;
+  border-radius: var(--radius);
+  background: #fff8e8;
+  font-size: 13px;
+  color: #8a5a12;
+}
+
+.hj-newver button {
+  padding: 4px 12px;
+  border: 1px solid #e0be78;
+  border-radius: 6px;
+  background: #fff;
+  color: #8a5a12;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+/* display:flex 会盖掉 hidden 属性自带的 display:none，得显式兜一层 */
+.hj-newver[hidden] {
+  display: none;
+}
+
+/* ---------------------------------------------------------------- 数字卡 */
+
+.hj-cards {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.hj-card {
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+
+.hj-card-main {
+  border-color: #f3d6d3;
+  background: linear-gradient(180deg, #fffafa, var(--panel));
+}
+
+.hj-card-label {
+  margin-bottom: 6px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.hj-card-main-value {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.hj-card-main-value b {
+  font-family: var(--hj-num);
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1.15;
+  color: var(--text);
+}
+
+.hj-card-main .hj-card-main-value b {
+  color: var(--hj-bad);
+}
+
+.hj-card-sub {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* ---------------------------------------------------------------- 图表 */
+
+.hj-chart-box {
+  margin-bottom: 16px;
+  padding: 14px 16px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+
+.hj-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.hj-seg {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.hj-seg button {
+  padding: 6px 12px;
+  border: 0;
+  border-right: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: background .15s, color .15s;
+}
+
+.hj-seg button:last-child {
+  border-right: 0;
+}
+
+.hj-seg button.on {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.hj-select {
+  flex: 0 0 auto;
+  width: 208px;
+  min-width: 0;
+  padding: 6px 26px 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background-color: var(--panel);
+  color: var(--text);
+  font-size: 12.5px;
+  appearance: none;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+    linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position: calc(100% - 14px) 52%, calc(100% - 9px) 52%;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+}
+
+.hj-select:disabled {
+  opacity: .6;
+}
+
+.hj-select:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.hj-chart-wrap {
+  position: relative;
+  width: 100%;
+  min-height: 180px;
+}
+
+#hjChart {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+
+.hj-chart-empty {
+  padding: 40px 0;
+  text-align: center;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.hj-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-top: 6px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.hj-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* 同上：inline-flex 也会盖掉 hidden */
+.hj-legend span[hidden] {
+  display: none;
+}
+
+.hj-legend b {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.hj-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+
+.hj-dot-line {
+  background: var(--hj-line);
+}
+
+.hj-dot-h {
+  height: 0;
+  border-top: 2px dashed #8a8f98;
+  border-radius: 0;
+  background: none;
+}
+
+.hj-dot-gap {
+  background: #fcebeb;
+  border: 1px solid #f3c9c9;
+}
+
+.hj-dot-zoom {
+  width: 0;
+  height: 10px;
+  border-left: 1px dashed #b0b4bb;
+  border-radius: 0;
+  background: none;
+}
+
+/* 净流入图：柱子（红申购 / 绿赎回，颜色在图上区分，图例只用红做代表） */
+.hj-dot-in {
+  background: #e24b4a;
+}
+
+.hj-dot-cum {
+  width: 12px;
+  height: 0;
+  border-top: 2px solid #854f0b;
+  border-radius: 0;
+  background: none;
+}
+
+/* 净流入图下面那句结论：数字比图重要，单独一行、字号略大 */
+.hj-flow-sum {
+  margin: 10px 0 0;
+  font-size: 13px;
+  line-height: 1.75;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.hj-flow-sum b {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.hj-flow-sum[hidden] {
+  display: none;
+}
+
+.hj-partial {
+  margin: 8px 0 0;
+  padding: 7px 10px;
+  border-radius: 6px;
+  background: #fff8e8;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: #8a5a12;
+}
+
+.hj-partial[hidden] {
+  display: none;
+}
+
+/* 读图说明：图下面那张「怎么看这张图」，分「全部合计」「单只 ETF」两节。
+   原来这里是一条红框警示（缺口回落 ≠ 买回来了），单说一句容易被跳过，
+   改成把两个视图的读法都讲清楚，那句警示并进「线往下」那条。 */
+
+.hj-read {
+  margin: 14px 0 0;
+  padding: 13px 15px 9px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #fbfcfd;
+  font-size: 13px;
+  line-height: 1.75;
+  color: #4a5260;
+}
+
+.hj-read-lead {
+  margin: 0 0 11px;
+  color: var(--text);
+}
+
+.hj-read-sec + .hj-read-sec {
+  margin-top: 11px;
+  padding-top: 11px;
+  border-top: 1px solid var(--border);
+}
+
+.hj-read-h {
+  margin: 0 0 5px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.hj-read-tag {
+  display: inline-block;
+  margin-right: 7px;
+  padding: 1px 7px;
+  border-radius: 4px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 11.5px;
+  font-weight: 600;
+  vertical-align: 1px;
+}
+
+.hj-read ul {
+  margin: 0;
+  padding-left: 17px;
+}
+
+.hj-read li {
+  margin: 3px 0;
+  font-size: 12.8px;
+}
+
+.hj-read li::marker {
+  color: #9aa3b0;
+}
+
+.hj-read b {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* ---------------------------------------------------------------- 公式卡 */
+
+.hj-formula {
+  margin-bottom: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+
+.hj-formula summary {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 13px 16px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.hj-formula summary::-webkit-details-marker {
+  display: none;
+}
+
+.hj-formula summary::before {
+  content: "＋";
+  color: var(--accent);
+  font-size: 14px;
+}
+
+.hj-formula[open] summary::before {
+  content: "－";
+}
+
+.hj-formula-title {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.hj-formula-hint {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.hj-formula-body {
+  padding: 0 16px 16px;
+  border-top: 1px solid var(--border);
+}
+
+.hj-formula-block {
+  margin-top: 16px;
+}
+
+.hj-formula-block h3 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.hj-formula-block ul,
+.hj-formula-block ol {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.hj-formula-block li {
+  margin-bottom: 6px;
+  font-size: 13px;
+  line-height: 1.7;
+  color: #3d434b;
+}
+
+.hj-formula-block code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #f4f5f7;
+  font-family: var(--hj-num);
+  font-size: 12.5px;
+  color: #2c3540;
+}
+
+.hj-formula-key {
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: #fdf0ef;
+  font-size: 13px;
+  line-height: 1.75;
+  color: #6b3a36;
+}
+
+.hj-formula-key-soft {
+  background: #f4f5f7;
+  color: #3d434b;
+}
+
+.hj-formula-warn {
+  padding: 12px 14px;
+  border: 1px dashed #e3c7a4;
+  border-radius: 8px;
+  background: #fffaf2;
+}
+
+.hj-formula-warn h3 {
+  color: #8a5a12;
+}
+
+.hj-formula-warn p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.8;
+  color: #6b5330;
+}
+
+/* ---------------------------------------------------------------- 表格 */
+
+.hj-table-box {
+  margin-bottom: 14px;
+  padding: 14px 16px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+
+.hj-count {
+  margin-left: auto;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.hj-swipe {
+  display: none;
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* 单位说明常驻。写进表头会把「持仓金额」撑到换行/溢出 —— 桌面端
+   这张表正好卡在容器宽度上，多几个字就出横向滚动条。 */
+.hj-units {
+  margin: 10px 2px 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.hj-table-wrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.hj-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.hj-table th {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--muted);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.hj-table td {
+  padding: 9px 10px;
+  border-bottom: 1px solid #f2f3f5;
+  white-space: nowrap;
+}
+
+.hj-table tbody tr:hover {
+  background: #fafbfc;
+}
+
+.hj-table .num {
+  text-align: right;
+  font-family: var(--hj-num);
+}
+
+.hj-table .hj-cell-name {
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hj-table .hj-cell-name b {
+  font-family: var(--hj-num);
+  font-weight: 500;
+  color: var(--muted);
+  margin-right: 4px;
+}
+
+/* 倍量列：跟「日变化」是同一件事的另一种说法（相对强度），字号压低一档，
+   免得两列红绿数字抢视觉。颜色仍跟正负走，方向不能有两种读法。 */
+.hj-table .hj-mult {
+  font-size: 12px;
+}
+
+.hj-up {
+  color: var(--hj-up);
+}
+
+.hj-down {
+  color: var(--hj-down);
+}
+
+.hj-badge {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 10px;
+  background: #f1f2f4;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-family: inherit;
+}
+
+.hj-badge-bad {
+  background: var(--hj-up-soft);
+  color: var(--hj-bad);
+}
+
+.hj-state {
+  padding: 26px 0;
+  text-align: center;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.hj-more {
+  display: flex;
+  justify-content: center;
+  margin-top: 12px;
+}
+
+.hj-note {
+  margin: 0 0 30px;
+  font-size: 12px;
+  line-height: 1.75;
+  color: var(--muted);
+}
+
+/* ---------------------------------------------------------------- 窄屏 */
+
+@media (max-width: 980px) {
+  .hj-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .hj-head h1 {
+    font-size: 21px;
+  }
+
+  .hj-head-side {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  /* 窄屏时间戳跑到左边来了，右对齐会跟左边缘拉出锯齿，改成左对齐 */
+  .hj-stamp {
+    align-items: flex-start;
+  }
+
+  .hj-card {
+    padding: 12px 13px;
+  }
+
+  .hj-card-main-value b {
+    font-size: 22px;
+  }
+
+  .hj-tools {
+    gap: 8px;
+  }
+
+  .hj-seg button {
+    padding: 6px 10px;
+  }
+
+  .hj-select {
+    max-width: 100%;
+  }
+
+  .hj-swipe {
+    display: block;
+  }
+
+  .hj-table {
+    min-width: 620px;
+  }
+
+  /* 表格上方那三个下拉原本是 208px 定宽，手机上会一个占一行、
+     把工具条撑到四行高。改成两列，直接省一行。 */
+  .hj-table-box .hj-select {
+    width: calc(50% - 5px);
+    min-width: 0;
+  }
+
+  .hj-table th,
+  .hj-table td {
+    padding: 8px;
+  }
+
+  .hj-formula summary {
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .hj-formula-hint {
+    width: 100%;
+    padding-left: 22px;
+  }
+}
+
+/* ---------------------------------------------------------------- AI 每日观察 */
+/* 左边一道竖线，跟上面几块纯数据的卡片区分开：这块是「人话」，不是数字。 */
+
+.hj-ai {
+  margin: 22px 0 0;
+  padding: 16px 18px 12px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--hj-line);
+  border-radius: 10px;
+  background: var(--panel, #fff);
+}
+
+.hj-ai-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.hj-ai-head h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+}
+
+.hj-ai-meta {
+  margin: 6px 0 12px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- 当日申购排行：数字口径，跟下面的「人话」正文在视觉上分开 ---- */
+
+.hj-rank {
+  margin: 0 0 16px;
+  padding: 12px 14px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #fafbfc;
+}
+
+.hj-rank-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 3px;
+}
+
+.hj-rank-title {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+  color: var(--text);
+}
+
+.hj-rank-sub {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.hj-rank-row {
+  display: grid;
+  grid-template-columns: 20px 1fr auto;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 0 6px;
+  border-top: 1px solid var(--border);
+}
+
+.hj-rank-head + .hj-rank-row {
+  border-top: none;
+}
+
+.hj-rank-no {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  background: #eff1f4;
+  color: var(--muted);
+  font-family: var(--hj-num);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.hj-rank-row.is-first .hj-rank-no {
+  background: var(--hj-up);
+  color: #fff;
+}
+
+.hj-rank-main {
+  min-width: 0;
+}
+
+.hj-rank-name {
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.hj-rank-group {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: #eef1f5;
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 400;
+  vertical-align: 1px;
+}
+
+.hj-rank-row.is-first .hj-rank-name {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.hj-rank-val {
+  margin-top: 2px;
+  font-family: var(--hj-num);
+  font-size: 12.5px;
+  color: var(--hj-up);
+  font-variant-numeric: tabular-nums;
+}
+
+.hj-rank-flag {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.hj-rank-flag.is-strong {
+  background: var(--hj-up-soft);
+  color: var(--hj-up);
+}
+
+.hj-rank-flag.is-warn {
+  background: #fdf4e4;
+  color: #8a5a00;
+}
+
+.hj-rank-flag.is-mute {
+  background: #f1f1ef;
+  color: var(--muted);
+}
+
+/* 这块是 <p>，要压过下面 .hj-ai-body p 的字号 */
+.hj-ai-body .hj-rank-note {
+  margin: 0 0 8px 29px;
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--muted);
+}
+
+.hj-rank-solid {
+  margin-top: 10px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  border-left: 3px solid var(--hj-up);
+  background: var(--hj-up-soft);
+  font-size: 12.5px;
+  line-height: 1.75;
+  color: #7a2218;
+}
+
+.hj-rank-solid strong {
+  font-weight: 700;
+}
+
+.hj-ai-body p {
+  margin: 0 0 12px;
+  font-size: 14.5px;
+  line-height: 1.95;
+  color: var(--text);
+}
+
+/* 第一段是结论，稍微压重一点，扫一眼就能拿到。
+   必须是直接子元素：排行卡片里的 .hj-rank-note 也是 <p>，冒号选择器会一起吃到。 */
+.hj-ai-body > p:first-of-type {
+  color: #1e3f66;
+  font-weight: 600;
+}
+
+.hj-ai-note {
+  margin: 10px 0 0;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--muted);
+}
+
+@media (max-width: 720px) {
+  .hj-ai {
+    padding: 13px 13px 10px;
+  }
+
+  .hj-ai-body p {
+    font-size: 14px;
+    line-height: 1.85;
+  }
+
+  .hj-ai-head .hj-select {
+    width: 100%;
+  }
+
+  /* 窄屏下单行放不下「名称 + 数值 + 徽章」，徽章掉到第二行 */
+  .hj-rank {
+    padding: 10px 11px 8px;
+  }
+
+  .hj-rank-row {
+    grid-template-columns: 18px 1fr;
+    row-gap: 5px;
+  }
+
+  .hj-rank-flag {
+    grid-column: 2;
+    justify-self: start;
+  }
+
+  .hj-ai-body .hj-rank-note {
+    margin-left: 27px;
+  }
+}

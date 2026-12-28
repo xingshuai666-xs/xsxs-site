@@ -1,0 +1,17 @@
+[
+  {
+    "id": 1787031415809,
+    "name": "视频详情",
+    "prefix": "http://8.130.160.210:5001/api/show_project_detail_temp/video/json/?url="
+  },
+  {
+    "id": 1787107221991,
+    "name": "音乐详情",
+    "prefix": "http://8.130.160.210:5001/api/show_project_detail_temp/audio/json/?url="
+  },
+  {
+    "id": 1794301537943,
+    "name": "本地视频详情",
+    "prefix": "http://127.0.0.1:5001/api/show_project_detail_temp/video/json/?url="
+  }
+]

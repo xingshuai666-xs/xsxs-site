@@ -1,0 +1,421 @@
+{% extends "base.html" %}
+{% block title %}测试台 · {{ site_title }}{% endblock %}
+
+{% block body %}
+<div class="toolbar">
+  <h1 style="margin:0">测试台</h1>
+  <span class="hint">不加载角色设定 —— 直接测模型最纯粹的对话能力</span>
+  <span style="flex:1"></span>
+  <a class="btn" href="/">← 角色列表</a>
+  <a class="btn" href="/settings">提示词与参数</a>
+</div>
+
+<div class="card" style="margin-bottom:14px">
+  <span class="hint">
+    这里 <b>不会</b> 注入角色卡、人格、场景、世界书、规则、对话示例或开场白。
+    发出去的就是「可选的 System 提示词 + 你打的字」，所以你看到的回复 =
+    <b>模型 + 下面这几个参数</b>。会话不落库，关掉页面就没了。
+  </span>
+</div>
+
+<div class="toolbar">
+  <span class="chip model-chip">模型
+    <select id="providerSel" class="model-select" onchange="setProvider(this.value)"></select>
+  </span>
+  <label class="pg-field">temperature
+    <input id="tempIn" class="mini-num" type="number" step="0.05" min="0" max="2"
+           value="{{ default_sampling.temperature }}" title="只作用于本次测试，不改全局设置">
+  </label>
+  <label class="pg-field">max_tokens
+    <input id="maxTokIn" class="mini-num" type="number" step="50" min="1" max="32000"
+           value="{{ default_sampling.max_tokens }}">
+  </label>
+  <label class="pg-field"><input type="checkbox" id="streamChk" checked> 流式输出</label>
+  <span style="flex:1"></span>
+  <span class="chip" id="turnChip">0 轮</span>
+</div>
+
+<div class="tabs">
+  <button class="tab on" data-pane="chat">💬 对话</button>
+  <button class="tab" data-pane="image">🖼 生图</button>
+  <button class="tab" data-pane="tts">🔊 配音</button>
+</div>
+
+<div id="err" class="err" style="display:none;margin-bottom:12px"></div>
+
+<!-- ---------------------------------------------------------------- 对话 -->
+<section class="pg-pane" id="pane-chat">
+  <div class="card" style="margin-bottom:12px">
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+      <b style="font-size:13px">System 提示词</b>
+      <span class="hint">留空 = 完全不注入，这是最裸的对话</span>
+      <span style="flex:1"></span>
+      <span class="hint" id="sysLen">0 字符</span>
+      <button class="btn mini" id="sysToggle" onclick="toggleSys()">展开</button>
+    </div>
+    <div id="sysBox" hidden style="margin-top:10px">
+      <textarea id="sysInput" rows="4"
+        placeholder="例如：你是一个说话简洁的助手，每次只回一句话。"></textarea>
+      <div class="hint" style="margin-top:6px">
+        临时用用就直接写在这；想长期生效请去「提示词与参数」页改角色的规则或全局默认规则。
+      </div>
+    </div>
+  </div>
+
+  <div id="msgs" class="msg-list"></div>
+
+  <div class="composer">
+    <textarea id="input" rows="1" placeholder="说点什么…（Enter 发送，Shift+Enter 换行）"></textarea>
+    <button class="btn primary" id="send">发送</button>
+  </div>
+
+  <div class="toolbar" style="margin-top:8px">
+    <span class="chip" id="statusChip">就绪</span>
+    <span class="chip" id="modelChip"></span>
+    <span style="flex:1"></span>
+    <button class="btn" onclick="resetChat()">清空对话</button>
+    <button class="btn" onclick="exportChat()">导出 JSON</button>
+  </div>
+</section>
+
+<!-- ---------------------------------------------------------------- 生图 -->
+<section class="pg-pane" id="pane-image" hidden>
+  <div class="card">
+    <label class="mini-label">提示词</label>
+    <textarea id="imgPrompt" rows="3"
+      placeholder="一位短发女生的半身像，柔和光线，半写实插画"></textarea>
+    <div class="pg-row">
+      <label class="pg-field" style="flex:1;min-width:220px">负向提示词
+        <input id="imgNeg" class="mini-in" type="text" value="{{ image_negative }}">
+      </label>
+      <label class="pg-field">尺寸
+        <select id="imgSize" class="mini-sel">
+          {% for s in image_sizes %}<option value="{{ s }}"{{ ' selected' if s == image_size }}>{{ s }}</option>{% endfor %}
+        </select>
+      </label>
+      <button class="btn primary" id="imgGo" onclick="genImage()">生成</button>
+    </div>
+    <div class="hint" style="margin-top:8px">
+      模型 <b>{{ image_model }}</b>{% if not image_ready %} ·
+      <span style="color:#b32b2b">当前没有可用的生图服务商，去设置页第 8 节看看</span>{% endif %}
+    </div>
+  </div>
+  <div class="card" id="imgResult" hidden>
+    <div class="hint" id="imgMeta" style="margin-bottom:8px"></div>
+    <img id="imgPreview" src="" alt="" style="max-width:100%;border-radius:10px;border:1px solid var(--border)">
+    <div class="hint mono" id="imgEcho" style="margin-top:8px;white-space:pre-wrap"></div>
+  </div>
+</section>
+
+<!-- ---------------------------------------------------------------- 配音 -->
+<section class="pg-pane" id="pane-tts" hidden>
+  <div class="card">
+    <label class="mini-label">要念的文字</label>
+    <textarea id="ttsText" rows="4"
+      placeholder="（她把杯子往桌上一放）行，那就这么定了。"></textarea>
+    <div class="pg-row">
+      <label class="pg-field" style="flex:1;min-width:220px">音色
+        <select id="ttsVoice" class="mini-sel" style="max-width:340px">
+          {% for v in voices %}<option value="{{ v.id }}"{{ ' selected' if v.id == default_voice }}>{{ v.label }}</option>{% endfor %}
+        </select>
+      </label>
+      <label class="pg-field">语速
+        <input id="ttsSpeed" class="mini-num" type="number" step="0.1" min="0.25" max="4" value="1">
+      </label>
+      <button class="btn primary" id="ttsGo" onclick="genTTS()">合成</button>
+    </div>
+    <div class="hint" style="margin-top:8px">
+      {% if not tts_ready %}<span style="color:#b32b2b">当前没有可用的语音服务商，去设置页第 9 节看看。 </span>{% endif %}
+      括号里的动作描写会先去掉再朗读（跟随设置页第 9 节的开关）。
+    </div>
+  </div>
+  <div class="card" id="ttsOut" hidden>
+    <audio id="ttsAudio" controls style="width:100%"></audio>
+    <div class="hint" id="ttsMeta" style="margin-top:8px"></div>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const PROVIDERS = {{ providers | tojson }};
+const DEFAULT_PROVIDER = {{ default_provider | tojson }};
+const IMAGE_READY = {{ image_ready | tojson }};
+const TTS_READY = {{ tts_ready | tojson }};
+
+let providerId = DEFAULT_PROVIDER;
+let history = [];            // [{role, content}] —— 纯内存，不落库
+let busy = false;
+
+const $ = id => document.getElementById(id);
+const $msgs = $('msgs'), $input = $('input'), $send = $('send');
+
+function esc(s) { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+function showErr(m) { const e = $('err'); e.style.display = 'block'; e.textContent = m; }
+function clearErr() { $('err').style.display = 'none'; }
+function numOr(v, dflt) { const n = parseFloat(v); return Number.isFinite(n) ? n : dflt; }
+
+// ---------------- 顶部控件
+function renderProviders() {
+  const sel = $('providerSel');
+  sel.innerHTML = '';
+  PROVIDERS.forEach(p => {
+    const o = document.createElement('option');
+    o.value = p.id; o.textContent = p.name + ' · ' + p.model;
+    sel.appendChild(o);
+  });
+  sel.value = providerId;
+  $('modelChip').textContent = (PROVIDERS.find(p => p.id === providerId) || {}).model || '';
+}
+function setProvider(id) {
+  if (PROVIDERS.some(p => p.id === id)) { providerId = id; }
+  $('modelChip').textContent = (PROVIDERS.find(p => p.id === providerId) || {}).model || '';
+}
+
+// ---------------- 标签页
+document.querySelectorAll('.tab').forEach(t => {
+  t.onclick = () => {
+    document.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x === t));
+    document.querySelectorAll('.pg-pane').forEach(p => {
+      p.hidden = (p.id !== 'pane-' + t.dataset.pane);
+    });
+    if (t.dataset.pane === 'chat') $input.focus();
+  };
+});
+
+function toggleSys() {
+  const box = $('sysBox');
+  box.hidden = !box.hidden;
+  $('sysToggle').textContent = box.hidden ? '展开' : '收起';
+}
+$('sysInput').addEventListener('input', ev => {
+  $('sysLen').textContent = ev.target.value.length + ' 字符';
+});
+
+// ---------------- 消息渲染
+function addMsg(role, text) {
+  const el = document.createElement('div');
+  el.className = 'msg ' + (role === 'user' ? 'user' : 'char');
+  el.innerHTML = '<div class="who">' + (role === 'user' ? '🙋' : '🤖') + '</div>'
+    + '<div><div class="bubble"></div><div class="time"></div></div>';
+  el.querySelector('.bubble').textContent = text || '';
+  el.querySelector('.time').textContent = role === 'user' ? '你' : '模型';
+  $msgs.appendChild(el);
+  window.scrollTo(0, document.body.scrollHeight);
+  return el;
+}
+function setMeta(el, txt) { el.querySelector('.time').textContent = txt; }
+function updateTurns() { $('turnChip').textContent = (history.length / 2) + ' 轮'; }
+
+// ---------------- 发送
+function buildPayload(text) {
+  return {
+    provider_id: providerId,
+    system: $('sysInput').value.trim(),
+    messages: history.concat([{role: 'user', content: text}]),
+    temperature: numOr($('tempIn').value, null),
+    max_tokens: numOr($('maxTokIn').value, null),
+  };
+}
+
+async function send() {
+  if (busy) return;
+  const text = $input.value.trim();
+  if (!text) return;
+  const el = addMsg('user', text);
+  setMeta(el, '你 · ' + new Date().toLocaleTimeString('zh-CN', {hour12: false}));
+
+  const payload = buildPayload(text);
+  $input.value = ''; $input.style.height = 'auto';
+  clearErr();
+  busy = true; $send.disabled = true; $('statusChip').textContent = '生成中…';
+
+  const bubbleEl = addMsg('assistant', '');
+  const bubble = bubbleEl.querySelector('.bubble');
+  bubble.classList.add('cursor');
+  const t0 = performance.now();
+  let acc = '';
+  try {
+    if ($('streamChk').checked) {
+      acc = await streamChat(payload, bubble);
+    } else {
+      const r = await fetch('/api/playground/chat', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(payload)
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
+      acc = d.reply || '';
+      bubble.textContent = acc;
+      const u = d.usage || {};
+      $('statusChip').textContent = '完成 · ' + d.seconds + 's · '
+        + (u.total_tokens != null ? u.total_tokens + ' tokens' : '字数 ' + acc.length);
+    }
+  } catch (e) {
+    showErr('生成失败：' + e.message);
+    bubble.textContent = '（生成失败）';
+  } finally {
+    bubble.classList.remove('cursor');
+    busy = false; $send.disabled = false; $input.focus();
+    if ($('statusChip').textContent === '生成中…') $('statusChip').textContent = '就绪';
+    if (acc) {
+      history.push({role: 'user', content: text}, {role: 'assistant', content: acc});
+      const dt = ((performance.now() - t0) / 1000).toFixed(1);
+      setMeta(bubbleEl, '模型 · ' + dt + 's · ' + acc.length + ' 字');
+      updateTurns();
+    } else {
+      bubbleEl.remove();
+    }
+    window.scrollTo(0, document.body.scrollHeight);
+  }
+}
+
+async function streamChat(payload, bubble) {
+  const r = await fetch('/api/playground/chat/stream', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(payload)
+  });
+  if (!r.ok || !r.body) {
+    const d = await r.json().catch(() => ({}));
+    throw new Error(d.error || ('HTTP ' + r.status));
+  }
+  const reader = r.body.getReader();
+  const dec = new TextDecoder('utf-8');
+  let buf = '', acc = '';
+  while (true) {
+    const {done, value} = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, {stream: true});
+    let i;
+    while ((i = buf.indexOf('\n\n')) >= 0) {
+      const block = buf.slice(0, i); buf = buf.slice(i + 2);
+      let ev = 'message', data = '';
+      block.split('\n').forEach(line => {
+        if (line.startsWith('event:')) ev = line.slice(6).trim();
+        else if (line.startsWith('data:')) data += line.slice(5).trim();
+      });
+      if (!data) continue;
+      let o = {};
+      try { o = JSON.parse(data); } catch (e) { continue; }
+      if (ev === 'delta') {
+        acc += o.text || ''; bubble.textContent = acc;
+        window.scrollTo(0, document.body.scrollHeight);
+      } else if (ev === 'error') {
+        throw new Error(o.error || '流式出错');
+      } else if (ev === 'done') {
+        $('statusChip').textContent = '完成 · ' + o.seconds + 's · ' + o.chars + ' 字';
+      }
+    }
+  }
+  if (!acc) throw new Error('模型没有返回内容');
+  return acc;
+}
+
+function resetChat() {
+  if (history.length && !confirm('清空当前这段对话？')) return;
+  history = []; $msgs.innerHTML = ''; clearErr();
+  $('statusChip').textContent = '就绪'; updateTurns(); $input.focus();
+}
+
+function exportChat() {
+  if (!history.length) { showErr('还没有对话内容'); return; }
+  const sysmsg = $('sysInput').value.trim();
+  const data = {
+    exported_at: new Date().toISOString(),
+    provider_id: providerId,
+    temperature: numOr($('tempIn').value, null),
+    max_tokens: numOr($('maxTokIn').value, null),
+    system: sysmsg || null,
+    messages: history,
+  };
+  const blob = new Blob([JSON.stringify(data, null, 2)], {type: 'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'playground-' + Date.now() + '.json';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+// ---------------- 生图
+async function genImage() {
+  const prompt = $('imgPrompt').value.trim();
+  if (!prompt) { showErr('先写点提示词'); return; }
+  clearErr();
+  const btn = $('imgGo'), old = btn.textContent;
+  btn.disabled = true; btn.textContent = '生成中…';
+  try {
+    const r = await fetch('/api/playground/image', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        prompt: prompt,
+        negative_prompt: $('imgNeg').value,
+        size: $('imgSize').value,
+      })
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
+    $('imgPreview').src = d.url;
+    $('imgMeta').textContent = d.model + ' · ' + d.size + ' · ' + d.seconds
+      + 's · seed ' + (d.seed != null ? d.seed : '—') + ' · ' + d.provider;
+    $('imgEcho').textContent = '实际提示词：\n' + d.prompt
+      + (d.negative_prompt ? '\n\n负向：' + d.negative_prompt : '');
+    $('imgResult').hidden = false;
+  } catch (e) {
+    showErr('生图失败：' + e.message);
+  } finally {
+    btn.disabled = false; btn.textContent = old;
+  }
+}
+
+// ---------------- 配音
+async function genTTS() {
+  const text = $('ttsText').value.trim();
+  if (!text) { showErr('先写点要念的文字'); return; }
+  clearErr();
+  const btn = $('ttsGo'), old = btn.textContent;
+  btn.disabled = true; btn.textContent = '合成中…';
+  try {
+    const r = await fetch('/api/tts', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        text: text,
+        voice: $('ttsVoice').value,
+        speed: numOr($('ttsSpeed').value, 1),
+      })
+    });
+    if (!r.ok) {
+      const d = await r.json().catch(() => ({}));
+      throw new Error(d.error || ('HTTP ' + r.status));
+    }
+    const blob = await r.blob();
+    const audio = $('ttsAudio');
+    if (audio.dataset.url) URL.revokeObjectURL(audio.dataset.url);
+    const url = URL.createObjectURL(blob);
+    audio.dataset.url = url;
+    audio.src = url;
+    $('ttsOut').hidden = false;
+    $('ttsMeta').textContent = '音色 ' + $('ttsVoice').value
+      + ' · ' + Math.round(blob.size / 1024) + ' KB · 分段 '
+      + (r.headers.get('X-TTS-Segments') || '?');
+    audio.play().catch(() => {});
+  } catch (e) {
+    showErr('配音失败：' + e.message);
+  } finally {
+    btn.disabled = false; btn.textContent = old;
+  }
+}
+
+// ---------------- 初始化
+$send.onclick = send;
+$input.addEventListener('keydown', ev => {
+  if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); send(); }
+});
+$input.addEventListener('input', () => {
+  $input.style.height = 'auto';
+  $input.style.height = Math.min(160, $input.scrollHeight) + 'px';
+});
+renderProviders();
+$input.focus();
+</script>
+{% endblock %}

@@ -1,0 +1,721 @@
+{% extends "base.html" %}
+{% block title %}{{ char.name }} · {{ site_title }}{% endblock %}
+{% block bodyclass %}{{ 'study-mode' if study_mode else '' }}{% endblock %}
+{% block brand %}{{ '学堂' if study_mode else site_title }}{% endblock %}
+
+{% block body %}
+{% if study_mode %}
+{#
+  学馆的顶栏只有三样：回学堂、先生是谁、听他说。
+  原来这里有 11 个可点元素（模型下拉、风格三档、会话号、上下文条数…），
+  孩子不知道其中 10 个是什么，只会乱点然后一切坏掉。全部去掉了。
+#}
+<div class="st-bar">
+  <a class="st-back" href="/study" aria-label="回学堂">
+    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor"
+         stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M12.5 4L6 10l6.5 6"/>
+    </svg>
+  </a>
+  <div class="st-who">
+    <span class="st-ava">
+      {% if char.avatar.startswith('http') %}<img src="{{ char.avatar }}" alt="">
+      {% else %}{{ char.avatar }}{% endif %}
+    </span>
+    <b>{{ char.name }}</b>
+  </div>
+  {#
+    朗读开关：和豆包一样，一个喇叭，点一下开、再点一下关。
+    默认是关的 —— 先生的话先给孩子看，想听再点，不是一进来就被声音盖住。
+  #}
+  <button class="st-sound" id="voiceBtn" type="button" onclick="toggleVoice()"
+          aria-pressed="false" title="朗读先生的回复">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+         stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z" fill="currentColor" fill-opacity=".14"/>
+      <path class="spk-wave" d="M15.4 9.2a4 4 0 0 1 0 5.6M18 6.6a7.6 7.6 0 0 1 0 10.8"/>
+      <path class="spk-mute" d="M15.5 10l4 4M19.5 10l-4 4"/>
+    </svg>
+    <span id="voiceLabel">朗读</span>
+  </button>
+</div>
+{% else %}
+<div class="toolbar">
+  <a class="btn" href="{{ back_url }}">← 返回</a>
+  <div style="display:flex;align-items:center;gap:10px">
+    <div class="avatar" style="width:34px;height:34px;flex:0 0 34px;border-radius:50%;background:var(--accent-soft);display:flex;align-items:center;justify-content:center;font-size:17px;overflow:hidden">
+      {% if char.avatar.startswith('http') %}<img src="{{ char.avatar }}" style="width:100%;height:100%;object-fit:cover">{% else %}{{ char.avatar }}{% endif %}
+    </div>
+    <div>
+      <b>{{ char.name }}</b>
+      <div class="hint">{{ char.tagline or '未填写简介' }}</div>
+    </div>
+  </div>
+  <span style="flex:1"></span>
+  <a class="btn" href="/edit/{{ char.id }}">编辑设定</a>
+  <a class="btn" href="/settings">提示词设置</a>
+  <button class="btn" onclick="togglePersona()">角色设定</button>
+  <button class="btn" onclick="newConversation()">重新开始</button>
+  {% if greeting_count > 1 %}
+  <button class="btn" onclick="regenerateGreeting()">换个开场白</button>
+  {% endif %}
+  <button class="btn danger" onclick="clearConversation()">清空当前</button>
+</div>
+{% endif %}
+
+{% if not study_mode %}
+<div id="persona" class="card" style="display:none;margin-bottom:12px">
+  <div class="mono muted" style="margin-bottom:6px">id: {{ char.id }}</div>
+  <b>背景 / 设定</b>
+  <div style="white-space:pre-wrap">{{ char.description or '（无）' }}</div>
+  <div style="margin-top:10px"><b>性格</b>
+    <div style="white-space:pre-wrap">{{ char.personality or '（无）' }}</div>
+  </div>
+  <div style="margin-top:10px"><b>场景</b>
+    <div style="white-space:pre-wrap">{{ char.scenario or '（无）' }}</div>
+  </div>
+  {% if char.example_dialogs %}
+  <div style="margin-top:10px"><b>对话示例</b>
+    <div style="white-space:pre-wrap">{{ char.example_dialogs }}</div>
+  </div>
+  {% endif %}
+  <div style="margin-top:10px"><b>规则</b>
+    <span class="hint">（{{ '本角色自定义' if char.rules_mode == 'custom' else '全局默认' }}）</span>
+    <div style="white-space:pre-wrap" class="mono">{{ char.rules if char.rules_mode == 'custom' else default_rules }}</div>
+  </div>
+  {% if default_rules and rules_source != 'character' %}
+  <div class="hint" style="margin-top:6px">
+    这段来自「提示词设置」的全局默认规则，改它会同时影响所有用默认规则的角色。
+  </div>
+  {% endif %}
+  <div style="margin-top:12px">
+    <a class="btn" href="/edit/{{ char.id }}">编辑这份设定</a>
+    <a class="btn" href="/settings">提示词设置</a>
+    <span class="hint">保存后本会话的下一轮就会用新设定，无需重开。</span>
+  </div>
+</div>
+{% endif %}
+
+{% if not study_mode %}
+<div class="toolbar">
+  <span class="chip" id="convChip">会话：—</span>
+  <span class="chip model-chip">
+    模型
+    <select id="providerSel" class="model-select" onchange="switchProvider()"></select>
+  </span>
+  <span class="chip style-chip">
+    风格
+    <span class="seg" id="styleSeg">
+      {% for k, label in style_choices %}
+      <button type="button" class="seg-btn{{ ' on' if k == current_style }}" data-style="{{ k }}"
+              title="{{ label }}" onclick="switchStyle('{{ k }}')">{{ label.split('·')[0].strip() }}</button>
+      {% endfor %}
+    </span>
+  </span>
+  <span class="chip" id="styleChip" hidden></span>
+  <button class="btn" id="voiceBtn" onclick="toggleVoice()"
+          title="打开后 AI 只回语音、不显示文字（回复也会自动变成口语）">🔊 纯语音</button>
+  <span class="chip">上下文最多带 {{ max_history }} 条历史</span>
+  <span class="chip" id="statusChip">就绪</span>
+</div>
+{% endif %}
+
+<div id="err" class="err" style="display:none"></div>
+
+<div id="msgs" class="msg-list"></div>
+
+{% if study_mode %}
+{# 聊明白一句时浮出来的卡片：盖章 + 再聊一句。孩子需要「下一步该做什么」的明确提示。 #}
+<div class="st-done" id="doneCard" hidden>
+  <div class="st-stamp" id="doneStamp" aria-hidden="true">
+    <svg viewBox="0 0 60 60">
+      <rect x="5" y="5" width="50" height="50" rx="9" fill="none" stroke="currentColor" stroke-width="3"/>
+      <path d="M19 31l9 9 15-18" fill="none" stroke="currentColor" stroke-width="4"
+            stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+  </div>
+  <div class="st-done-txt">
+    <b id="doneTitle">这一句聊明白啦</b>
+    <span id="doneSub"></span>
+  </div>
+  <button class="st-next" id="nextBtn" type="button">再聊一句</button>
+</div>
+{% endif %}
+
+<div class="composer">
+  <textarea id="input" rows="1"
+            placeholder="{{ '跟他说点什么…' if study_mode else '以你的身份说点什么…（Enter 发送，Shift+Enter 换行）' }}"></textarea>
+  <button class="btn primary" id="send">发送</button>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const CHAR_ID = {{ char.id | tojson }};
+const AVATAR  = {{ char.avatar | tojson }};
+const CHARNAME= {{ char.name | tojson }};
+const PROVIDERS = {{ providers | tojson }};
+const DEFAULT_PROVIDER = {{ default_provider | tojson }};
+const VOICE_READY = {{ voice_ready | tojson }};
+const DEFAULT_VOICE = {{ default_voice | tojson }};
+const TOKEN = new URLSearchParams(location.search).get('token') || '';
+const CURRENT_STYLE = {{ current_style | tojson }};
+const STUDY_MODE = {{ study_mode | tojson }};
+const STUDY_META = {{ study_meta | tojson }};
+const INITIAL_CONV = {{ initial_conv | tojson }};
+
+let convId = null;
+let busy = false;
+let providerId = DEFAULT_PROVIDER;
+
+const $msgs = document.getElementById('msgs');
+const $input = document.getElementById('input');
+const $send = document.getElementById('send');
+const $err = document.getElementById('err');
+const $status = document.getElementById('statusChip');
+const $convChip = document.getElementById('convChip');
+const $providerSel = document.getElementById('providerSel');
+const $doneCard = document.getElementById('doneCard');
+const $nextBtn  = document.getElementById('nextBtn');
+
+// 学馆模式下 $status / $convChip / $providerSel 根本不存在（模板里用 if not study_mode 整块跳过了）。
+// 所有写它们的地方都走这个壳，免得整页脚本因为一个 null 直接死掉。
+function setStatus(t) { if ($status) $status.textContent = t; }
+
+function esc(s){ const d=document.createElement('div'); d.textContent=s; return d.innerHTML; }
+function showErr(m){ $err.style.display='block'; $err.textContent=m; }
+function clearErr(){ $err.style.display='none'; }
+
+// ---- 模型切换
+function renderProviders() {
+  if (!$providerSel) return;
+  $providerSel.innerHTML = '';
+  PROVIDERS.forEach(p => {
+    const o = document.createElement('option');
+    o.value = p.id;
+    o.textContent = p.name;
+    o.title = p.model;
+    $providerSel.appendChild(o);
+  });
+  $providerSel.value = providerId;
+}
+
+function setProvider(id) {
+  if (id && PROVIDERS.some(p => p.id === id)) {
+    providerId = id;
+    if ($providerSel) $providerSel.value = id;
+  }
+}
+
+// ---- 回复风格：聊天 / 平衡 / 沉浸（写进全局设置，所有会话共用）
+let styleNow = CURRENT_STYLE;
+function paintStyle() {
+  document.querySelectorAll('#styleSeg .seg-btn').forEach(b => {
+    b.classList.toggle('on', b.dataset.style === styleNow);
+  });
+}
+async function switchStyle(k) {
+  if (!k || k === styleNow) return;
+  const url = '/api/settings' + (TOKEN ? '?token=' + encodeURIComponent(TOKEN) : '');
+  let d = {};
+  try {
+    const r = await fetch(url, {
+      method: 'PUT', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({reply_style: k})
+    });
+    d = await r.json().catch(() => ({}));
+    if (!r.ok) { showErr('切换风格失败：' + (d.error || r.status)); return; }
+  } catch (e) {
+    showErr('切换风格失败：' + e.message); return;
+  }
+  clearErr();
+  styleNow = d.reply_style || k;
+  paintStyle();
+  const chip = document.getElementById('styleChip');
+  chip.hidden = false;
+  chip.textContent = '已切到「' + (d.reply_style_label || k) + '」，下一轮生效';
+  clearTimeout(switchStyle._t);
+  switchStyle._t = setTimeout(() => { chip.hidden = true; }, 3200);
+}
+
+async function switchProvider() {
+  const prev = providerId;
+  setProvider($providerSel.value);
+  if (!convId) return;                     // 还没会话，等建会话时带上
+  try {
+    const r = await fetch('/api/conversations/' + encodeURIComponent(convId), {
+      method: 'PATCH', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({provider_id: providerId})
+    });
+    if (!r.ok) {
+      const d = await r.json().catch(()=>({}));
+      showErr('切换模型失败：' + (d.error || r.status));
+      setProvider(prev);                   // 失败就退回原选项
+      return;
+    }
+    setStatus('已切换模型，下一句生效');
+  } catch (e) {
+    showErr('切换模型失败：' + e);
+    setProvider(prev);
+  }
+}
+
+// 渲染一条消息。返回「装文字的容器」—— 语音模式下它是 .vtext（默认折叠），
+// 文字模式下是 .bubble；两种情况下调用方都能直接往里写 textContent，所以流式代码不用分叉。
+function addMsg(role, text, ts, asVoice) {
+  // 学馆永远是「文字气泡 + 一个听按钮」：开了朗读也不折叠文字。
+  // 孩子听不懂的时候要能回头看，纯语音形态只属于酒馆。
+  const voice = (role === 'assistant') && !STUDY_MODE
+    && (asVoice === undefined ? voiceMode : asVoice);
+  const el = document.createElement('div');
+  el.className = 'msg ' + (role === 'user' ? 'user' : 'char') + (voice ? ' vmsg' : '');
+  const who = role === 'user' ? '🙋' : (AVATAR.startsWith('http') ? '<img src="'+esc(AVATAR)+'">' : esc(AVATAR));
+  const t = ts ? new Date(ts * 1000).toLocaleTimeString('zh-CN', {hour12:false}) : '';
+  if (voice) {
+    el.innerHTML =
+      '<div class="who">' + who + '</div>' +
+      '<div><div class="vbub">' +
+        '<button class="vplay" onclick="playIn(this)" title="用角色音色播放这条">▶</button>' +
+        '<span class="vlen">—</span>' +
+        '<button class="btn mini" onclick="toggleVText(this)">看文字</button>' +
+      '</div>' +
+      '<div class="vtext" hidden></div>' +
+      '<div class="time">' + esc(CHARNAME) + (t ? ' · ' + t : '') + '</div></div>';
+    $msgs.appendChild(el);
+    window.scrollTo(0, document.body.scrollHeight);
+    const vt = el.querySelector('.vtext');
+    if (text) vt.textContent = text;
+    return vt;
+  }
+  const speak = (role === 'user' || !VOICE_READY) ? ''
+    : ' <button class="btn mini speak-btn" onclick="speakIn(this)" title="读给我听"'
+      + ' aria-label="读给我听"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"'
+      + ' stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+      + '<path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z" fill="currentColor" fill-opacity=".14"/>'
+      + '<path d="M15.4 9.2a4 4 0 0 1 0 5.6M18 6.6a7.6 7.6 0 0 1 0 10.8"/></svg></button>';
+  el.innerHTML =
+    '<div class="who">' + who + '</div>' +
+    '<div><div class="bubble">' + esc(text) + '</div>' +
+    '<div class="time">' + (role === 'user' ? '你' : esc(CHARNAME)) + (t ? ' · ' + t : '') + speak + '</div></div>';
+  $msgs.appendChild(el);
+  window.scrollTo(0, document.body.scrollHeight);
+  return el.querySelector('.bubble');
+}
+
+// ---- 一句学完了就盖个章
+// 这是「下一步该做什么」的明确提示。没有它，孩子说完那句就不知道该干嘛，
+// 只能退出去 —— 这是从酒馆学到的教训：每轮结尾必须有钩子。
+let lastUnit = STUDY_MODE ? Number((STUDY_META && STUDY_META.unit_index) || 0) : 0;
+let wholeDone = false;
+
+function showDone(allDone) {
+  if (!$doneCard) return;
+  const total = Number((STUDY_META && STUDY_META.total) || 4);
+  const left = Math.max(0, total - lastUnit);
+  document.getElementById('doneTitle').textContent =
+    allDone ? '这本聊完啦' : '这一句聊明白啦';
+  document.getElementById('doneSub').textContent = allDone
+    ? '你已经能把它讲给别人听了'
+    : ('聊明白 ' + lastUnit + ' 句 · 还剩 ' + left + ' 句');
+  $nextBtn.textContent = allDone ? '换个人聊' : '再聊一句';
+  $doneCard.hidden = false;
+  $doneCard.classList.add('in');
+  window.scrollTo({top: document.body.scrollHeight, behavior: 'smooth'});
+}
+
+// 服务端在「回复之后」才推进进度，所以这里看到的是推进后的值：
+// unit 变大 = 上一句走完了四步，可以盖章了。
+function watchStudy(st) {
+  if (!st) return;
+  if (st.done && !wholeDone) { wholeDone = true; showDone(true); return; }
+  const u = Number(st.unit || 0);
+  if (u > lastUnit) { lastUnit = u; showDone(false); }
+}
+
+if ($nextBtn) {
+  $nextBtn.addEventListener('click', async function () {
+    $doneCard.hidden = true;
+    $doneCard.classList.remove('in');
+    if (wholeDone) { location.href = '/study'; return; }
+    // 递一句话给他，让他接着聊下一句 —— 孩子不用自己想说点什么
+    $input.value = '好';
+    await send();
+  });
+}
+
+// ---- 朗读开关
+//
+// 学馆和酒馆对这个开关的期待正好相反，所以两套行为分开写，只共用这一个按钮：
+//   学馆：默认只看文字，想听再点（豆包那种喇叭）；开着也不折叠文字 ——
+//         孩子听不懂时要能回头看。而且「朗读」只是浏览器这边放声音，
+//         **不往请求里传 voice_mode**：那会让模型切成纯口语、并叠加口播规则，
+//         课堂的推进句就被挤掉了。
+//   酒馆：默认文字，开着就是纯语音，文字折叠。
+const _qs = new URLSearchParams(location.search);
+const STUDY_VOICE_KEY = 'study.voice';
+const _vq = _qs.get('voice');
+let voiceMode = STUDY_MODE
+  ? (_vq === null ? localStorage.getItem(STUDY_VOICE_KEY) === '1' : _vq === '1')
+  : (_vq === '1');
+
+function syncVoiceUrl() {
+  const url = new URL(location.href);
+  if (voiceMode) url.searchParams.set('voice', '1'); else url.searchParams.delete('voice');
+  history.replaceState(null, '', url);
+}
+
+function paintVoice() {
+  const b = document.getElementById('voiceBtn');
+  if (STUDY_MODE) {
+    // 学馆不给 body 加 voice-mode：那会把整页气泡样式换成「纯语音形态」
+    if (!b) return;
+    b.classList.toggle('on', voiceMode);
+    b.setAttribute('aria-pressed', voiceMode ? 'true' : 'false');
+    b.title = voiceMode ? '点一下，只看文字' : '点一下，我读给你听';
+    const lab = document.getElementById('voiceLabel');
+    if (lab) lab.textContent = voiceMode ? '朗读中' : '朗读';
+    return;
+  }
+  document.body.classList.toggle('voice-mode', voiceMode);
+  if (!b) return;
+  b.classList.toggle('primary', voiceMode);
+  b.textContent = voiceMode ? '🔊 纯语音 · 开' : '🔊 纯语音';
+}
+
+function stopPlaying() {
+  if (playing) { try { playing.pause(); } catch (e) {} playing = null; }
+}
+
+function toggleVoice() {
+  voiceMode = !voiceMode;
+  if (STUDY_MODE) {
+    try { localStorage.setItem(STUDY_VOICE_KEY, voiceMode ? '1' : '0'); } catch (e) {}
+  }
+  paintVoice();
+  syncVoiceUrl();
+
+  if (STUDY_MODE) {
+    if (!voiceMode) { stopPlaying(); return; }
+    if (!VOICE_READY) {
+      // 没配语音就当场退回关，别留一个「开着却没声」的按钮骗人
+      voiceMode = false; paintVoice(); syncVoiceUrl();
+      showErr('这台设备还没配朗读的声音，先看文字吧');
+      return;
+    }
+    // 点开就该立刻出声。只把按钮变成「朗读中」还要再点一次，那就不叫一键了。
+    const last = [...$msgs.querySelectorAll('.msg.char')].pop();
+    const btn = last && last.querySelector('.speak-btn');
+    if (btn) speakIn(btn);
+    return;
+  }
+  // 酒馆：已经在屏上的消息形态不重排（重排会闪），下一句开始生效
+  setStatus(voiceMode
+    ? (VOICE_READY ? '纯语音模式：下一句起只回语音'
+                   : '纯语音模式已开，但没有可用的语音服务商 —— 去设置页第 9 节配一下')
+    : '已回到文字模式');
+}
+
+function toggleVText(btn) {
+  const card = btn.closest('.vmsg');
+  const t = card.querySelector('.vtext');
+  t.hidden = !t.hidden;
+  btn.textContent = t.hidden ? '看文字' : '收起文字';
+}
+
+// 播放一条语音。合成结果缓存在元素上，重复点不会重复请求。
+async function playIn(btn) {
+  const card = btn.closest('.vmsg');
+  if (!card) return;
+  const text = (card.querySelector('.vtext').textContent || '').trim();
+  if (!text) { showErr('这条还没有内容'); return; }
+  if (playing) { try { playing.pause(); } catch (e) {} playing = null; }
+  if (card.dataset.audioUrl) { startAudio(card, card.dataset.audioUrl); return; }
+  if (!VOICE_READY) { showErr('没有可用的语音服务商，去设置页第 9 节配一个'); return; }
+
+  btn.disabled = true; btn.textContent = '…';
+  try {
+    const r = await fetch('/api/tts', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({text: text, character_id: CHAR_ID})
+    });
+    if (!r.ok) {
+      const d = await r.json().catch(()=>({}));
+      throw new Error(d.error || r.status);
+    }
+    const url = URL.createObjectURL(await r.blob());
+    card.dataset.audioUrl = url;
+    startAudio(card, url);
+  } catch (e) {
+    // 这条可能被孩子看到：说人话，技术细节进控制台
+    console.warn(e);
+    showErr('声音没出来，等一下再点一次试试');
+  } finally {
+    btn.disabled = false; btn.textContent = '▶';
+  }
+}
+
+function startAudio(card, url) {
+  const audio = new Audio(url);
+  playing = audio;
+  audio.onloadedmetadata = () => {
+    const len = card.querySelector('.vlen');
+    if (len && isFinite(audio.duration)) {
+      len.textContent = Math.floor(audio.duration / 60) + ':'
+        + String(Math.round(audio.duration % 60)).padStart(2, '0');
+    }
+  };
+  audio.onended = () => { playing = null; card.classList.remove('speaking'); };
+  card.classList.add('speaking');
+  audio.play().catch(() => {});
+}
+
+// 生成完成后自动播出来 —— 这是「纯语音」的核心体验，不然还得手动点一下
+function autoPlay(bubble) {
+  const card = bubble.closest('.vmsg');
+  if (!card) return;
+  const btn = card.querySelector('.vplay');
+  if (btn) playIn(btn);
+}
+
+// ---- 朗读这条回复（服务端合成，用角色自己的音色）
+let playing = null;
+async function speakIn(btn) {
+  const bubble = btn.closest('.msg').querySelector('.bubble');
+  const text = (bubble.textContent || '').trim();
+  if (!text) return;
+  if (playing) { try { playing.pause(); } catch (e) {} playing = null; }
+  if (btn.classList.contains('is-busy')) return;
+  btn.classList.add('is-busy');        // 按钮里是 SVG，不能用改 textContent 的办法表示忙碌
+  try {
+    const r = await fetch('/api/tts', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({text: text, character_id: CHAR_ID})
+    });
+    if (!r.ok) {
+      const d = await r.json().catch(()=>({}));
+      console.warn(d.error || r.status);
+      showErr('声音没出来，等一下再点一次试试');
+      return;
+    }
+    const url = URL.createObjectURL(await r.blob());
+    playing = new Audio(url);
+    playing.onended = () => { URL.revokeObjectURL(url); playing = null; };
+    playing.play();
+  } catch (e) {
+    console.warn(e);
+    showErr('声音没出来，等一下再点一次试试');
+  } finally {
+    btn.classList.remove('is-busy');
+  }
+}
+
+function togglePersona(){
+  const p = document.getElementById('persona');
+  p.style.display = (p.style.display === 'none') ? 'block' : 'none';
+}
+
+// 进页面：酒馆捡该角色最新的会话；学馆必须带着 ?conv= 进来
+async function init() {
+  renderProviders();
+  paintVoice();
+  try {
+    if (STUDY_MODE) {
+      // 学馆不能"捡最新那个会话" —— 同一位先生可能还留着别班的课，
+      // 捡错了就会把进度串到另一节课上，孩子会莫名其妙跳课。
+      if (!INITIAL_CONV) {
+        showErr('没找到这一课，回学堂重新选个人吧。');
+        return;
+      }
+      await loadConversation(INITIAL_CONV);
+      return;
+    }
+    const r = await fetch('/api/conversations?character_id=' + encodeURIComponent(CHAR_ID));
+    const list = await r.json();
+    if (Array.isArray(list) && list.length) {
+      await loadConversation(list[0].id);
+    } else {
+      await newConversation(true);
+    }
+  } catch (e) { showErr('初始化失败：' + e); }
+}
+
+async function loadConversation(id) {
+  const r = await fetch('/api/conversations/' + encodeURIComponent(id));
+  if (!r.ok) { showErr('载入会话失败'); return; }
+  const d = await r.json();
+  convId = d.conversation.id;
+  setProvider(d.conversation.provider_id || DEFAULT_PROVIDER);
+  if ($convChip) $convChip.textContent = '会话：' + convId.slice(-6) + ' · ' + (d.messages.length) + ' 条';
+  $msgs.innerHTML = '';
+  d.messages.forEach(m => addMsg(m.role, m.content, m.ts));
+}
+
+async function newConversation(silent, greetingIndex) {
+  if (STUDY_MODE) {
+    // 学馆里「重新开始」= 从第一课重上一遍，所以走开课接口，而不是建一个空白会话
+    if (!confirm('从第一课重新上一遍？现在的进度会重新开始（旧的那节还留在 Redis 里）。')) return;
+    try {
+      const r = await fetch('/api/study/start', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({book_id: STUDY_META.book, cast_id: STUDY_META.cast,
+                              provider_id: providerId})
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) { showErr('重开失败：' + (d.error || r.status)); return; }
+      convId = d.conversation.id;
+      history.replaceState(null, '', '/chat/' + encodeURIComponent(CHAR_ID)
+                                  + '?conv=' + encodeURIComponent(convId));
+      $msgs.innerHTML = '';
+      d.messages.forEach(m => addMsg(m.role, m.content, m.ts));
+      lastUnit = Number((d.progress && d.progress.unit_index) || 0);
+      wholeDone = false;
+      setStatus('从头再学');
+    } catch (e) { showErr('重开失败：' + e); }
+    return;
+  }
+  const payload = {character_id: CHAR_ID, provider_id: providerId};
+  if (greetingIndex !== undefined && greetingIndex !== null) payload.greeting_index = greetingIndex;
+  const r = await fetch('/api/conversations', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(payload)
+  });
+  const d = await r.json();
+  if (!r.ok) { showErr('新建会话失败：' + (d.error || r.status)); return; }
+  convId = d.conversation.id;
+  setProvider(d.conversation.provider_id || providerId);
+  if ($convChip) $convChip.textContent = '会话：' + convId.slice(-6) + ' · ' + d.messages.length + ' 条';
+  $msgs.innerHTML = '';
+  d.messages.forEach(m => addMsg(m.role, m.content, m.ts));
+  if (!silent) setStatus('已开始新对话');
+}
+
+async function clearConversation() {
+  if (!convId) return;
+  if (!confirm('清空当前会话的所有消息并重新开始？')) return;
+  await fetch('/api/conversations/' + encodeURIComponent(convId), {method: 'DELETE'});
+  await newConversation(true);
+  setStatus('已清空');
+}
+
+// ---- 换个开场白（只在还没开始聊的时候可用，否则改成重开会话）
+async function regenerateGreeting() {
+  if (!convId) { await newConversation(true, -1); return; }
+  try {
+    const r = await fetch('/api/conversations/' + encodeURIComponent(convId) + '/greeting',
+                          {method: 'POST'});
+    const d = await r.json().catch(()=>({}));
+    if (r.status === 409) {
+      if (confirm('这个会话已经聊起来了，换开场白会打乱历史。\n要重新开一个会话并换个开场白吗？')) {
+        await newConversation(true, -1);
+        setStatus('已用新开场白重开');
+      }
+      return;
+    }
+    if (!r.ok) { showErr('换开场白失败：' + (d.error || r.status)); return; }
+    $msgs.innerHTML = '';
+    d.messages.forEach(m => addMsg(m.role, m.content, m.ts));
+    setStatus('已换一个开场白');
+  } catch (e) { showErr('换开场白失败：' + e); }
+}
+
+// ---- 发送 + 流式接收
+async function send() {
+  const text = $input.value.trim();
+  if (!text || busy) return;
+  if (!convId) { await newConversation(true); }
+
+  busy = true; $send.disabled = true; clearErr();
+  $input.value = ''; $input.style.height = 'auto';
+  addMsg('user', text);
+
+  const bubble = addMsg('assistant', '');
+  bubble.classList.add('cursor');
+  const vcard = bubble.closest('.vmsg');
+  if (vcard) vcard.classList.add('loading');   // 语音模式下文字是折叠的，得有个「正在说话」的指示
+  setStatus('生成中…');
+
+  let got = false;
+  const pid = providerId;                  // 固定本轮用的模型，避免生成中途被切换
+  // 学馆的「朗读」只是前端放声音，绝不带 voice_mode 上去 —— 那会换成纯口语人格，
+  // 并叠加口播规则，课堂推进的收尾句会被挤掉。
+  const voiceArg = STUDY_MODE ? false : voiceMode;
+  try {
+    const resp = await fetch('/api/chat/stream', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({conversation_id: convId, message: text, provider_id: pid,
+                            voice_mode: voiceArg})
+    });
+    if (!resp.ok || !resp.body) {
+      // 回退：非流式
+      const r2 = await fetch('/api/chat', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({conversation_id: convId, message: text, provider_id: pid,
+                              voice_mode: voiceArg})
+      });
+      const d2 = await r2.json();
+      if (!r2.ok) { showErr('生成失败：' + (d2.error || r2.status)); bubble.textContent='（生成失败）'; }
+      else { bubble.textContent = d2.reply.content; got = true; }
+    } else {
+      const reader = resp.body.getReader();
+      const dec = new TextDecoder('utf-8');
+      let buf = '';
+      let acc = '';
+      while (true) {
+        const {done, value} = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, {stream: true});
+        let i;
+        while ((i = buf.indexOf('\n\n')) >= 0) {
+          const block = buf.slice(0, i); buf = buf.slice(i + 2);
+          let ev = 'message', data = '';
+          block.split('\n').forEach(line => {
+            if (line.startsWith('event:')) ev = line.slice(6).trim();
+            else if (line.startsWith('data:')) data += line.slice(5).trim();
+          });
+          if (!data) continue;
+          let obj = {};
+          try { obj = JSON.parse(data); } catch (e) { continue; }
+          if (ev === 'delta') { acc += obj.text || ''; bubble.textContent = acc; got = true; window.scrollTo(0, document.body.scrollHeight); }
+          else if (ev === 'error') { showErr('模型错误：' + obj.error); }
+          else if (ev === 'done') { setStatus('完成 · ' + (obj.chars || 0) + ' 字');
+                                   if (STUDY_MODE) watchStudy(obj.study); }
+        }
+      }
+      if (!acc) bubble.textContent = '（模型没有返回内容）';
+    }
+  } catch (e) {
+    showErr('网络异常：' + e);
+    if (!got) bubble.textContent = '（生成失败）';
+  } finally {
+    bubble.classList.remove('cursor');
+    if (vcard) vcard.classList.remove('loading');
+    busy = false; $send.disabled = false; $input.focus();
+    if ($status && $status.textContent === '生成中…') setStatus('就绪');
+    const chip = STUDY_MODE ? null
+      : await fetch('/api/conversations?character_id=' + encodeURIComponent(CHAR_ID)).then(r=>r.json()).catch(()=>null);
+    if ($convChip && Array.isArray(chip) && chip.length) $convChip.textContent = '会话：' + chip[0].id.slice(-6) + ' · ' + chip[0].message_count + ' 条';
+    // 开着朗读：生成完就直接念，不用再点一下
+    if (voiceMode && got) {
+      if (STUDY_MODE) {
+        const sb = bubble.closest('.msg') && bubble.closest('.msg').querySelector('.speak-btn');
+        if (sb) speakIn(sb);
+      } else {
+        autoPlay(bubble);
+      }
+    }
+  }
+}
+
+$send.addEventListener('click', send);
+$input.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
+});
+$input.addEventListener('input', () => {
+  $input.style.height = 'auto';
+  $input.style.height = Math.min($input.scrollHeight, 160) + 'px';
+});
+init();
+</script>
+{% endblock %}

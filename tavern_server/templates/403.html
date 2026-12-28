@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>403 · {{ site_title }}</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<div class="wrap">
+  <h1>403</h1>
+  <p>这个页面需要访问口令。</p>
+  <p class="hint">在地址后面加上 <code class="mono">?token=你的口令</code> 再试，例如
+    <code class="mono">/settings?token=xxxx</code>。</p>
+  <p><a class="btn" href="/">← 回到角色列表</a></p>
+</div>
+</body>
+</html>

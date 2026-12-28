@@ -1,0 +1,772 @@
+{% extends "base.html" %}
+{% block title %}提示词与参数 · {{ site_title }}{% endblock %}
+
+{% macro field_row(f) %}
+<div class="field">
+  <label>{{ f.label }} <span class="dirty" data-dirty="{{ f.key }}" hidden>已改</span></label>
+  {% if f.kind == 'number' %}
+  <input type="number" data-skey="{{ f.key }}" data-kind="number" min="{{ f.min }}" max="{{ f.max }}"
+         step="{{ f.step }}" value="{{ f.value }}" oninput="refreshDirty()">
+  {% elif f.kind == 'text' %}
+  <input type="text" data-skey="{{ f.key }}" data-kind="text" value="{{ f.value }}" oninput="refreshDirty()">
+  {% elif f.kind in ('enum', 'provider', 'voice') %}
+  <select data-skey="{{ f.key }}" data-kind="{{ f.kind }}" onchange="refreshDirty()">
+    {% for o in f.options %}
+    <option value="{{ o.value }}"{% if o.value == f.value %} selected{% endif %}>{{ o.label }}</option>
+    {% endfor %}
+  </select>
+  {% elif f.kind == 'bool' %}
+  <select data-skey="{{ f.key }}" data-kind="bool" onchange="refreshDirty()">
+    <option value="true"{% if f.value %} selected{% endif %}>开</option>
+    <option value="false"{% if not f.value %} selected{% endif %}>关</option>
+  </select>
+  {% endif %}
+  <div class="hint">{{ f.hint }}{% if f.kind == 'number' %}（{{ f.min }} ~ {{ f.max }}）{% endif %}</div>
+</div>
+{% endmacro %}
+
+{% macro group_fields(gkey) %}
+<div class="row2">
+  {% for f in groups.get(gkey, []) %}{{ field_row(f) }}{% endfor %}
+</div>
+{% endmacro %}
+
+{% block body %}
+<div class="toolbar">
+  <a class="btn" href="/">← 返回列表</a>
+  <h1 style="margin:0">提示词与参数</h1>
+  <span style="flex:1"></span>
+  <button class="btn" onclick="doExport()">导出 JSON</button>
+  <label class="btn" style="margin:0">导入 JSON
+    <input type="file" accept=".json,application/json" onchange="doImport(this)" style="display:none">
+  </label>
+  <button class="btn" onclick="doReset()">还原出厂默认</button>
+  <button class="btn primary" onclick="doSave()">保存并生效</button>
+</div>
+
+<div class="sticky-note">
+  这里改的是<b>实际发给模型的全部内容</b>：系统提示词模板、默认规则、<b>回复风格档位</b>、<b>历史后指令</b>、<b>作者注</b>、
+  <b>世界书</b>、占位符、上下文条数、采样参数、字段长度上限，<b>生图</b>与<b>语音</b>的配置，
+  以及<b>纯声音模式的口播规则</b>和<b>小说扮演的解析提示词</b>。
+  存在 Redis 的 <code class="mono">{{ storage_key }}</code>，<b>保存即时生效，不用重启服务</b>。
+  {% if token_gate %}<br>🔑 本站设置了访问口令，本页与写入接口都需要 <code class="mono">?token=…</code>。{% endif %}
+  <br>唯一不放在前台的是 <b>API Key / 接口地址 / 服务商列表</b>（在服务器 <code class="mono">config.json</code> 里）——
+  把密钥放进网页等于公开给所有访客。其他任何会送进模型的东西，都能在下面改。
+</div>
+
+<div id="err" class="err" style="display:none"></div>
+<div id="ok" class="ok" style="display:none"></div>
+
+<div class="settings-grid">
+
+  <!-- ============================ 左：表单 ============================ -->
+  <div>
+
+    <div class="card sec">
+      <h2 class="sec-title">1 · 系统提示词模板
+        <span class="dirty" data-dirty="system_prompt_template" hidden>已改</span>
+      </h2>
+      <p class="hint">
+        发给模型的<b>第一条 system 消息</b>的骨架。点下面的占位符可插入到光标处，可任意增删文字、换标题、调顺序。
+        <b>{world_before}</b> / <b>{world_after}</b> 是「世界书」命中内容插进去的位置。
+      </p>
+      <div class="ph-bar">
+        {% for key, aliases in placeholders.items() %}
+          {% for a in aliases %}
+          <button type="button" class="ph-chip" onclick='insertPh({{ a | tojson }}, "tpl")'>{{ a }}</button>
+          {% endfor %}
+        {% endfor %}
+      </div>
+      <textarea id="tpl" data-skey="system_prompt_template" data-kind="text" rows="17" class="mono"
+                oninput="onTplInput()">{{ settings.system_prompt_template }}</textarea>
+      <div class="hint">
+        <span id="tplLen">0</span> 字 · 粗估 <span id="tplTok">0</span> tokens（仅模板骨架，不含角色内容）
+        <button type="button" class="btn mini" onclick="resetOne('system_prompt_template')">恢复此项出厂值</button>
+      </div>
+    </div>
+
+    <div class="card sec">
+      <h2 class="sec-title">2 · 默认规则
+        <span class="dirty" data-dirty="default_rules" hidden>已改</span>
+      </h2>
+      <p class="hint">
+        角色<b>没有</b>单独写规则时用这一份（占位符同样有效，比如 <code class="mono">{name}</code>）。
+        <b>整块留空 = 完全不注入规则</b>。想让某个角色单独用另一套，去那个角色的编辑页把「规则」切成自定义。
+      </p>
+      <div class="ph-bar">
+        {% for key, aliases in placeholders.items() %}
+          {% if key == 'name' %}
+          <button type="button" class="ph-chip" onclick='insertPh({{ aliases[0] | tojson }}, "rules")'>{{ aliases[0] }}</button>
+          {% endif %}
+        {% endfor %}
+      </div>
+      <textarea id="rules" data-skey="default_rules" data-kind="text" rows="11" class="mono"
+                oninput="refreshDirty()">{{ settings.default_rules }}</textarea>
+      <div class="hint">
+        <button type="button" class="btn mini" onclick="resetOne('default_rules')">恢复此项出厂值</button>
+        <button type="button" class="btn mini" onclick="document.getElementById('rules').value='';refreshDirty();schedulePreview();">清空（不注入规则）</button>
+      </div>
+    </div>
+
+    <div class="card sec">
+      <h2 class="sec-title">3 · 回复风格
+        <span class="dirty" data-dirty="reply_style" hidden>档位已改</span>
+        <span class="dirty" data-dirty="style_rules" hidden>文本已改</span>
+      </h2>
+      <p class="hint">
+        决定它<b>回多长</b>、以及<b>要不要替你把剧情往前推</b>。
+        上面的「默认规则」管<b>怎么演</b>（人称、动作写法、防破戏），这一档管<b>篇幅与推进</b>——
+        拆开之后，换风格不会动到人设。这一段会自动接在规则块之后发给模型。
+      </p>
+      <select data-skey="reply_style" data-kind="text" onchange="refreshDirty();schedulePreview()">
+        {% for v, label in style_choices %}
+        <option value="{{ v }}"{% if settings.reply_style == v %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+      <div class="hint">
+        <b>聊天</b>：像真人发微信，只回应眼下这一刻，不替你挪动时间、也不引入你没提过的人和事——想让对话能一直来回聊，选这档。<br>
+        <b>平衡</b>：稍微带一点环境和她的状态，跟着你的节奏走。<br>
+        <b>沉浸</b>：像读一段互动小说，3~5 段、带五感描写，时间会自己往前走——想读故事选这档。
+      </div>
+
+      <div id="styleRules" style="margin-top:12px">
+        <label class="mini-label">「聊天」档的正文</label>
+        <textarea data-srule="chat" rows="5" class="mono"
+                  oninput="refreshDirty();schedulePreview()">{{ settings.style_rules.chat }}</textarea>
+        <div class="hint"><button type="button" class="btn mini" onclick="resetStyle('chat')">恢复出厂</button></div>
+
+        <label class="mini-label" style="margin-top:12px">「平衡」档的正文</label>
+        <textarea data-srule="balanced" rows="4" class="mono"
+                  oninput="refreshDirty();schedulePreview()">{{ settings.style_rules.balanced }}</textarea>
+        <div class="hint"><button type="button" class="btn mini" onclick="resetStyle('balanced')">恢复出厂</button></div>
+
+        <label class="mini-label" style="margin-top:12px">「沉浸」档的正文</label>
+        <textarea data-srule="immersive" rows="4" class="mono"
+                  oninput="refreshDirty();schedulePreview()">{{ settings.style_rules.immersive }}</textarea>
+        <div class="hint"><button type="button" class="btn mini" onclick="resetStyle('immersive')">恢复出厂</button></div>
+      </div>
+    </div>
+
+    <div class="card sec">
+      <h2 class="sec-title">4 · 历史后指令（收尾约束）
+        <span class="dirty" data-dirty="post_history_instructions" hidden>已改</span>
+      </h2>
+      <p class="hint">
+        这段会作为<b>最后一条消息</b>发出去（在你说的话之后）。模型对最后一条消息权重最高，
+        所以「别复述、别写旁白、控制长度」这类约束放这里最管用 —— 这是各家酒馆的通用做法。
+        <b>留空 = 不注入</b>。角色可以在编辑页单独覆盖。
+      </p>
+      <div class="ph-bar">
+        {% for key, aliases in placeholders.items() %}
+          {% if key in ('name', 'user') %}
+          <button type="button" class="ph-chip" onclick='insertPh({{ aliases[-1] | tojson }}, "phi")'>{{ aliases[-1] }}</button>
+          {% endif %}
+        {% endfor %}
+        <button type="button" class="ph-chip" onclick="fillPhi()">填入推荐写法</button>
+      </div>
+      <textarea id="phi" data-skey="post_history_instructions" data-kind="text" rows="6" class="mono"
+                oninput="refreshDirty()">{{ settings.post_history_instructions }}</textarea>
+      <div class="hint">
+        <button type="button" class="btn mini" onclick="resetOne('post_history_instructions')">恢复此项出厂值</button>
+      </div>
+      {{ group_fields('phi') }}
+    </div>
+
+    <div class="card sec">
+      <h2 class="sec-title">5 · 作者注（场景 / 情绪提醒）
+        <span class="dirty" data-dirty="authors_note" hidden>已改</span>
+      </h2>
+      <p class="hint">
+        这段不放在开头，而是<b>插到历史中间</b>（默认倒数第 4 条之前），模型会当成「刚发生的事」，
+        对氛围、情绪、临时状态的影响比写在开头强得多。<b>留空 = 不插入</b>。
+      </p>
+      <div class="ph-bar">
+        {% for key, aliases in placeholders.items() %}
+          {% if key in ('name', 'user') %}
+          <button type="button" class="ph-chip" onclick='insertPh({{ aliases[-1] | tojson }}, "an")'>{{ aliases[-1] }}</button>
+          {% endif %}
+        {% endfor %}
+        <button type="button" class="ph-chip" onclick="fillAn()">填入推荐写法</button>
+      </div>
+      <textarea id="an" data-skey="authors_note" data-kind="text" rows="4" class="mono"
+                oninput="refreshDirty()">{{ settings.authors_note }}</textarea>
+      {{ group_fields('note') }}
+    </div>
+
+    <div class="card sec">
+      <h2 class="sec-title">6 · 世界书（全局条目）
+        <span class="dirty" data-dirty="world_entries" hidden>已改</span>
+      </h2>
+      <p class="hint">
+        条目平时不占上下文，<b>只有当关键词出现在最近的对话里</b>才会被插进提示词 —— 就像角色"想起来"了相关设定。
+        「常驻」的条目每轮都注入。角色自带的世界书在编辑页里配，两边会一起生效。
+      </p>
+      <div id="worldRows"></div>
+      <div style="margin-top:8px">
+        <button type="button" class="btn mini" onclick="addWorldRow()">＋ 加一条</button>
+        <button type="button" class="btn mini" onclick="fillWorld()">加一条示例</button>
+        <span class="hint">共 <b id="worldCount">0</b> 条</span>
+      </div>
+      {{ group_fields('world') }}
+    </div>
+
+    <div class="card sec">
+      <h2 class="sec-title">7 · {{ group_labels['ctx'] }}</h2>
+      <p class="hint">
+        这些是随每次请求发给模型的参数。若某个服务商在自己的配置里钉了同名参数，会盖掉这里的值（见最后一节）。
+      </p>
+      {{ group_fields('ctx') }}
+    </div>
+
+    <div class="card sec">
+      <h2 class="sec-title">8 · {{ group_labels['image'] }}</h2>
+      <p class="hint">
+        用角色卡的信息自动拼提示词出图，结果存在服务器 <code class="mono">static/portraits/</code>，
+        在角色编辑页点一下就能设为头像。下面这段模板里的占位符：
+        {% for key, aliases in image_placeholders.items() %}<code class="mono">{{ aliases[-1] }}</code> {% endfor %}
+      </p>
+      <textarea id="imgtpl" data-skey="image_prompt_template" data-kind="text" rows="6" class="mono"
+                oninput="refreshDirty()">{{ settings.image_prompt_template }}</textarea>
+      <div class="field" style="margin-top:10px">
+        <label>负向提示词 <span class="dirty" data-dirty="image_negative_prompt" hidden>已改</span></label>
+        <textarea id="imgneg" data-skey="image_negative_prompt" data-kind="text" rows="3" class="mono"
+                  oninput="refreshDirty()">{{ settings.image_negative_prompt }}</textarea>
+        <div class="hint">不想出现在图里的东西：低质量、多余的手指、水印……</div>
+      </div>
+      {{ group_fields('image') }}
+    </div>
+
+    <div class="card sec">
+      <h2 class="sec-title">9 · {{ group_labels['tts'] }}
+        <span class="dirty" data-dirty="voice_rules" hidden>口播规则已改</span>
+      </h2>
+      <p class="hint">
+        对话页每条 AI 回复右下角有「朗读」按钮。音色可以按角色指定（编辑页里选），没指定就用这里的默认值。
+      </p>
+      {{ group_fields('tts') }}
+
+      <label class="mini-label" style="margin-top:14px">纯声音模式的口播规则</label>
+      <p class="hint">
+        对话页右上角有「🔊 纯语音」开关。打开之后，AI <b>只回语音、不显示文字</b>，
+        而下面这一段会在这一轮额外追加到规则最后 —— 位置最靠后、权重最高，
+        用来压住上面规则里的「动作写在（）里」和风格档的篇幅，让回复变成真的能念出口的话。
+        <b>留空 = 打开纯语音时不追加任何规则</b>（这时念出来的还是会带括号和旁白）。
+        切回文字模式后这条完全不生效，两边互不干扰。
+      </p>
+      <textarea id="voiceRules" data-skey="voice_rules" data-kind="text" rows="7" class="mono"
+                oninput="refreshDirty()">{{ settings.voice_rules }}</textarea>
+      <div class="hint">
+        <button type="button" class="btn mini" onclick="resetOne('voice_rules')">恢复此项出厂值</button>
+      </div>
+
+      <label class="mini-label" style="margin-top:14px">纯声音模式的收尾指令</label>
+      <p class="hint">
+        对应第 4 节的「历史后指令」，但只在纯语音时用。<b>为什么非要分两份</b>：第 4 节那份的
+        位置在最末尾、权重最高，而里面写着「动作神态放在（）里」—— 只在规则块末尾加口播规则
+        会被它直接盖过去（实测就是这样）。打开纯语音时，这一段会<b>整条替换</b>掉第 4 节的内容，
+        连角色自己写的那份收尾指令也让位：不许写括号是模式本身的要求，不该被某张卡改掉。
+      </p>
+      <textarea id="voicePhi" data-skey="voice_post_history" data-kind="text" rows="5" class="mono"
+                oninput="refreshDirty()">{{ settings.voice_post_history }}</textarea>
+      <div class="hint">
+        <button type="button" class="btn mini" onclick="resetOne('voice_post_history')">恢复此项出厂值</button>
+      </div>
+    </div>
+
+    <div class="card sec">
+      <h2 class="sec-title">10 · {{ group_labels['misc'] }}</h2>
+      <p class="hint">这些也是拼进提示词的文字，一样能改。</p>
+      {{ group_fields('misc') }}
+    </div>
+
+    <div class="card sec">
+      <h2 class="sec-title">11 · {{ group_labels['novel'] }}
+        <span class="dirty" data-dirty="novel_extract_prompt" hidden>解析提示词已改</span>
+      </h2>
+      <p class="hint">
+        「小说扮演」页（右上角 📖）把一篇小说解析成角色卡。这段是<b>解析时用的指令</b>，
+        作为 system 发给模型，小说正文作为 user 消息跟在后面。
+        模型必须按里面写的 JSON 结构回答，所以改的时候<b>别删掉那个 JSON 骨架</b> —— 删了就可能解析不出来。
+      </p>
+      <textarea id="novelPrompt" data-skey="novel_extract_prompt" data-kind="text" rows="12" class="mono"
+                oninput="refreshDirty()">{{ settings.novel_extract_prompt }}</textarea>
+      <div class="hint">
+        <button type="button" class="btn mini" onclick="resetOne('novel_extract_prompt')">恢复此项出厂值</button>
+      </div>
+      {{ group_fields('novel') }}
+    </div>
+
+    <div class="card sec">
+      <h2 class="sec-title">12 · 角色字段长度上限</h2>
+      <p class="hint">
+        这套上限<b>同时管两头</b>：存进 Redis 时截断、拼进提示词时也截断。所以「存下来的」和「发给模型的」永远一致，
+        不会出现「明明存了 6000 字，送进去只剩 2000」的静默丢内容。
+        调小上限会让<b>已有</b>角色卡被截断 —— 每项下面写着当前实际最长是多少。
+      </p>
+      <div class="row2">
+        {% for f in limit_fields %}
+        <div class="field">
+          <label>{{ f.label }}
+            <span class="desc">{{ f.min }} ~ {{ f.max }}</span>
+            <span class="dirty" data-dirty-limit="{{ f.key }}" hidden>已改</span>
+          </label>
+          <input type="number" data-lkey="{{ f.key }}" min="{{ f.min }}" max="{{ f.max }}"
+                 value="{{ f.value }}" oninput="refreshDirty()">
+          <div class="hint">
+            当前最长：<b>{{ f.used_chars }}</b> 字{% if f.used_who %}（{{ f.used_who }}）{% endif %}
+            {% if f.used_chars > f.value %}<span class="bad">← 已超上限，会被截断</span>{% endif %}
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="card sec">
+      <h2 class="sec-title">13 · 模型服务商的覆盖（只读）</h2>
+      <p class="hint">
+        下面这些服务商在服务器 <code class="mono">config.json</code> 里钉了自己的参数，会<b>盖掉</b>第 6 节的全局值。
+        要改它们得改服务器上的配置文件（涉及密钥，故意不放到网页上）。
+      </p>
+      <table class="mini-table">
+        <tr><th>服务商</th><th>模型</th><th>自带参数</th></tr>
+        {% for p in providers %}
+        <tr>
+          <td>{{ p.name }}{% if p.id == default_provider %} <span class="tag">默认</span>{% endif %}</td>
+          <td class="mono">{{ p.model }}</td>
+          <td class="mono">
+            {% set own = [] %}
+            {% if p.max_tokens is not none %}{% set _ = own.append('max_tokens=' ~ p.max_tokens) %}{% endif %}
+            {% if p.temperature is not none %}{% set _ = own.append('temperature=' ~ p.temperature) %}{% endif %}
+            {% if p.top_p is not none %}{% set _ = own.append('top_p=' ~ p.top_p) %}{% endif %}
+            {% if p.frequency_penalty is not none %}{% set _ = own.append('frequency_penalty=' ~ p.frequency_penalty) %}{% endif %}
+            {% if p.request_timeout is not none %}{% set _ = own.append('timeout=' ~ p.request_timeout) %}{% endif %}
+            {% for k, v in p.extra_body.items() %}{% set _ = own.append(k ~ '=' ~ (v | tojson)) %}{% endfor %}
+            {{ own | join(' · ') if own else '—（全部用全局值）' }}
+          </td>
+        </tr>
+        {% endfor %}
+      </table>
+      <div class="hint" style="margin-top:8px">
+        出图与配音也会走这里的服务商（默认 {{ default_provider }}）—— 生图与语音接口需要该服务商支持
+        <code class="mono">/images/generations</code> 与 <code class="mono">/audio/speech</code>。
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ============================ 右：预览 ============================ -->
+  <div class="preview-col">
+    <div class="card sec">
+      <h2 class="sec-title">实时预览 <span class="hint" id="pvState"></span></h2>
+      <p class="hint">
+        预览走的是<b>服务端真实组装逻辑</b>，所以看到的就是保存后真正发出去的东西。改动左侧任意字段会自动刷新。
+      </p>
+      <div class="row2">
+        <div class="field">
+          <label>用哪个角色试</label>
+          <select id="pvChar" onchange="schedulePreview()">
+            {% if not chars %}<option value="">（空白示例角色）</option>{% endif %}
+            {% for c in chars %}
+            <option value="{{ c.id }}">{{ c.name }}{% if c.rules_mode == 'custom' %}（自定义规则）{% endif %}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="field">
+          <label>假装你发了一句</label>
+          <input type="text" id="pvMsg" value="今天好累" onchange="schedulePreview()">
+        </div>
+      </div>
+      <label class="pg-field" style="margin-top:8px">
+        <input type="checkbox" id="pvVoice" onchange="schedulePreview()"> 按「纯语音」模式预览
+      </label>
+
+      <div id="pvWarn"></div>
+      <div id="pvWorld"></div>
+      <div id="pvSegs"></div>
+
+      <details open>
+        <summary><b>最终 system 提示词</b> <span class="hint" id="pvMeta"></span></summary>
+        <pre id="pvSys" class="mono pv-pre"></pre>
+      </details>
+
+      <details>
+        <summary><b>完整 messages</b>（发给模型的就是它）</summary>
+        <pre id="pvMsgs" class="mono pv-pre"></pre>
+      </details>
+
+      <div id="pvLinks" style="margin-top:10px"></div>
+    </div>
+  </div>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script type="application/json" id="defs">{{ defaults | tojson }}</script>
+<script type="application/json" id="world-data">{{ settings.world_entries | tojson }}</script>
+{% raw %}
+<script>
+const TOKEN = new URLSearchParams(location.search).get('token') || '';
+const Q = url => TOKEN ? url + (url.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(TOKEN) : url;
+
+const DEFAULTS = JSON.parse(document.getElementById('defs').textContent);
+const $ = id => document.getElementById(id);
+
+function show(box, msg) { const b = $(box); b.style.display = 'block'; b.textContent = msg; }
+function hideAll() { $('err').style.display = 'none'; $('ok').style.display = 'none'; }
+
+function num(el) {
+  const v = (el.value || '').trim();
+  if (v === '') return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+
+// ---- 取值：按控件类型还原成正确的 JS 类型
+function readField(el) {
+  const kind = el.dataset.kind || (el.type === 'number' ? 'number' : 'text');
+  if (kind === 'number') return num(el);
+  if (kind === 'bool') return el.value === 'true';
+  return el.value;
+}
+
+function collect() {
+  const st = {}, lim = {};
+  document.querySelectorAll('[data-skey]').forEach(el => { st[el.dataset.skey] = readField(el); });
+  document.querySelectorAll('[data-lkey]').forEach(el => { lim[el.dataset.lkey] = num(el); });
+  if (Object.keys(lim).length) st.char_limits = lim;
+  st.world_entries = collectWorld();
+  st.style_rules = collectStyle();
+  return st;
+}
+
+function deepEq(a, b) {
+  if (a === b) return true;
+  if (a === null || b === null || a === undefined || b === undefined) return false;
+  if (typeof a === 'object' && typeof b === 'object') {
+    if (Array.isArray(a) !== Array.isArray(b)) return false;
+    const ka = Object.keys(a), kb = Object.keys(b);
+    if (ka.length !== kb.length) return false;
+    return ka.every(k => deepEq(a[k], b[k]));
+  }
+  // 兜一层字符串比较：数字输入框与布尔下拉取到的类型可能与默认值不完全一致
+  return String(a) === String(b);
+}
+
+// 保存时只提交「与出厂默认不一样」的键。
+// 为什么：PUT /api/settings 是整块覆盖。若每次保存都把几十个字段全写一遍，
+// 以后再改代码里的出厂默认提示词，线上就永远被这份快照挡住、不生效。
+function collectDiff() {
+  const all = collect(), out = {};
+  for (const k in all) { if (!deepEq(all[k], DEFAULTS[k])) out[k] = all[k]; }
+  return out;
+}
+
+// ---------------------------------------------------------- 回复风格三档
+function collectStyle() {
+  const out = {};
+  document.querySelectorAll('#styleRules [data-srule]').forEach(el => { out[el.dataset.srule] = el.value; });
+  return out;
+}
+
+function resetStyle(k) {
+  const el = document.querySelector('[data-srule="' + k + '"]');
+  if (el && DEFAULTS.style_rules) el.value = DEFAULTS.style_rules[k] || '';
+  refreshDirty(); schedulePreview();
+}
+
+// ---------------------------------------------------------- 世界书条目编辑
+let worldData = [];
+function esc(s) { const d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
+
+function rowHtml(e, i) {
+  return '<div class="world-row">' +
+    '<input class="w-keys" placeholder="触发关键词，逗号分隔（例：图书馆, 转学, 三班）" value="' + esc((e.keys || []).join(', ')) + '">' +
+    '<textarea class="w-content" rows="2" placeholder="命中后注入的内容">' + esc(e.content || '') + '</textarea>' +
+    '<div class="world-opts">' +
+      '<label><input type="checkbox" class="w-enabled"' + (e.enabled === false ? '' : ' checked') + '> 启用</label>' +
+      '<label><input type="checkbox" class="w-constant"' + (e.constant ? ' checked' : '') + '> 常驻</label>' +
+      '<label><input type="checkbox" class="w-cs"' + (e.case_sensitive ? ' checked' : '') + '> 区分大小写</label>' +
+      '<select class="w-position">' +
+        '<option value="before_char"' + (e.position === 'after_char' ? '' : ' selected') + '>插在角色设定之前</option>' +
+        '<option value="after_char"' + (e.position === 'after_char' ? ' selected' : '') + '>插在场景之后</option>' +
+      '</select>' +
+      '<label class="mini-label">顺序 <input type="number" class="w-order" value="' + (e.insertion_order == null ? i : e.insertion_order) + '"></label>' +
+      '<button type="button" class="btn mini" onclick="removeWorldRow(' + i + ')">删除</button>' +
+    '</div></div>';
+}
+
+function renderWorld() {
+  $('worldRows').innerHTML = worldData.length
+    ? worldData.map(rowHtml).join('')
+    : '<div class="hint">（还没有全局条目。可以点「加一条示例」看看长什么样）</div>';
+  $('worldCount').textContent = worldData.length;
+}
+
+function collectWorld() {
+  const out = [];
+  document.querySelectorAll('#worldRows .world-row').forEach((row, i) => {
+    const keys = (row.querySelector('.w-keys').value || '').split(/[,，、|;\n]/).map(s => s.trim()).filter(Boolean);
+    const content = (row.querySelector('.w-content').value || '').trim();
+    if (!content) return;
+    out.push({
+      keys: keys,
+      content: content,
+      enabled: row.querySelector('.w-enabled').checked,
+      constant: row.querySelector('.w-constant').checked,
+      case_sensitive: row.querySelector('.w-cs').checked,
+      position: row.querySelector('.w-position').value,
+      insertion_order: Number(row.querySelector('.w-order').value) || i,
+    });
+  });
+  return out;
+}
+
+function syncWorld() { worldData = collectWorld(); renderWorld(); refreshDirty(); schedulePreview(); }
+
+function addWorldRow() {
+  syncWorld();
+  worldData.push({ keys: [], content: '', enabled: true, constant: false, position: 'before_char',
+                   insertion_order: worldData.length });
+  renderWorld(); refreshDirty();
+}
+
+function removeWorldRow(i) {
+  syncWorld();
+  worldData.splice(i, 1);
+  renderWorld(); refreshDirty(); schedulePreview();
+}
+
+function fillWorld() {
+  syncWorld();
+  worldData.push({
+    keys: ['图书馆', '期末', '考试'],
+    content: '图书馆是两人最常待的地方：三楼靠窗那张长桌，插座只有左边一个。管理员养了一只橘猫叫"馆长"，谁大声说话它就瞪谁。',
+    enabled: true, constant: false, position: 'before_char',
+    insertion_order: worldData.length
+  });
+  renderWorld(); refreshDirty(); schedulePreview();
+}
+
+// ---------------------------------------------------------- 推荐写法
+function fillPhi() {
+  $('phi').value =
+    '【最后提醒】\n现在只输出 {name} 的下一条回复：以第一人称说话，动作神态用（）描写，1~3 段、每段 1~4 句。\n' +
+    '不要复述上面任何一句话，不要旁白总结，不要替用户说话或行动，不写小标题。\n' +
+    '直接进入对话，不要以说明、标签或自我介绍开头。';
+  refreshDirty(); schedulePreview();
+}
+
+function fillAn() {
+  $('an').value = '[当前场景：{{char}} 刚结束一整天的加班，情绪偏低落但不想被看出来。保持这个氛围，不要突然变得雀跃。]';
+  refreshDirty(); schedulePreview();
+}
+
+// ---------------------------------------------------------- 已改标记
+function refreshDirty() {
+  document.querySelectorAll('[data-dirty]').forEach(el => {
+    const key = el.dataset.dirty;
+    const box = document.querySelector('[data-skey="' + key + '"]');
+    if (!box) return;
+    el.hidden = String(readField(box)) === String(DEFAULTS[key]);
+  });
+  document.querySelectorAll('[data-dirty-limit]').forEach(el => {
+    const key = el.dataset.dirtyLimit;
+    const box = document.querySelector('[data-lkey="' + key + '"]');
+    if (!box) return;
+    el.hidden = String(num(box)) === String(DEFAULTS.char_limits[key]);
+  });
+  // 世界书是否被改过
+  const wDirty = document.querySelector('[data-dirty="world_entries"]');
+  if (wDirty) wDirty.hidden = JSON.stringify(collectWorld()) === JSON.stringify(DEFAULTS.world_entries);
+  // 回复风格三档的文本是否被改过
+  const sDirty = document.querySelector('[data-dirty="style_rules"]');
+  if (sDirty) sDirty.hidden = JSON.stringify(collectStyle()) === JSON.stringify(DEFAULTS.style_rules || {});
+  updateTplStats();
+}
+
+function updateTplStats() {
+  const t = $('tpl').value;
+  $('tplLen').textContent = t.length;
+  $('tplTok').textContent = estTokens(t);
+}
+
+// 与服务端 estimate_tokens 保持同一套粗略口径
+function estTokens(s) {
+  s = s || '';
+  const cjk = (s.match(/[\u3400-\u9fff\u3040-\u30ff\uac00-\ud7af\uff00-\uffef]/g) || []).length;
+  return Math.round(cjk + (s.length - cjk) / 3.5);
+}
+
+function onTplInput() { refreshDirty(); schedulePreview(); }
+
+function insertPh(text, target) {
+  const el = $(target);
+  const s = el.selectionStart ?? el.value.length;
+  const e = el.selectionEnd ?? s;
+  el.value = el.value.slice(0, s) + text + el.value.slice(e);
+  el.focus();
+  el.selectionStart = el.selectionEnd = s + text.length;
+  onTplInput();
+}
+
+function resetOne(key) {
+  const box = document.querySelector('[data-skey="' + key + '"]');
+  if (!box) return;
+  const def = DEFAULTS[key];
+  if (Array.isArray(def)) box.value = JSON.stringify(def, null, 2);
+  else box.value = def;
+  refreshDirty(); schedulePreview();
+}
+
+// ---------------------------------------------------------- 预览
+let pvTimer = null;
+function schedulePreview() { clearTimeout(pvTimer); pvTimer = setTimeout(doPreview, 350); }
+
+async function doPreview() {
+  $('pvState').textContent = '渲染中…';
+  const body = {
+    settings: collect(),
+    character_id: $('pvChar').value,
+    message: $('pvMsg').value,
+    voice_mode: $('pvVoice').checked
+  };
+  try {
+    const r = await fetch(Q('/api/prompt/preview'), {
+      method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { $('pvState').textContent = '渲染失败'; renderWarn(['预览失败：' + (d.error || r.status)]); return; }
+    renderPreview(d);
+  } catch (e) {
+    $('pvState').textContent = '渲染失败';
+    renderWarn(['预览失败：' + e]);
+  }
+}
+
+function renderWarn(list) {
+  const box = $('pvWarn');
+  if (!list || !list.length) { box.innerHTML = ''; return; }
+  box.innerHTML = '<div class="warnbox">' + list.map(t => '⚠️ ' + esc(t)).join('<br>') + '</div>';
+}
+
+function renderPreview(d) {
+  $('pvState').textContent = '';
+  renderWarn(d.warnings);
+  $('pvSys').textContent = d.system_prompt;
+  $('pvMsgs').textContent = JSON.stringify(d.messages, null, 2);
+  const phiHow = d.phi_role === 'merge' ? '并进末尾用户消息'
+    : d.phi_role === 'head' ? '并进开头系统提示' : '单独一条 ' + d.phi_role;
+  const anHow = !d.authors_note ? '未设置'
+    : d.authors_note_role === 'merge' ? '并进历史'
+    : d.authors_note_role === 'head' ? '并进开头系统提示' : '单独一条 ' + d.authors_note_role;
+  $('pvMeta').textContent = '模板来自' + (d.template_source === 'character' ? '角色' : '全局')
+    + ' · 规则来自' + (d.rules_source === 'character' ? '角色自定义' : '全局默认')
+    + ' · 风格：' + (d.reply_style_label || d.reply_style || '未设置')
+    + (d.voice_mode ? ' · 🔊 纯语音' : '')
+    + ' · 历史后指令：' + phiHow
+    + ' · 作者注：' + anHow
+    + ' · 带上历史 ' + d.history_count + ' 条';
+
+  const hits = d.world_hits || [];
+  $('pvWorld').innerHTML = hits.length
+    ? '<div class="ok" style="margin:8px 0">世界书命中 ' + hits.length + ' 条（共 ' +
+      d.world_used + ' 字）：' + hits.map(h => esc(h.name) + ' · ' + h.position +
+      ' · ' + h.chars + '字').join('；') + '</div>'
+    : '<div class="hint" style="margin:8px 0">这一轮没有世界书条目被触发。</div>';
+
+  const rows = d.segments.map(s =>
+    '<tr><td>' + esc(s.label) + '</td><td class="num">' + s.chars + '</td><td class="num">' + s.tokens_est + '</td></tr>'
+  ).join('');
+  $('pvSegs').innerHTML =
+    '<table class="mini-table"><tr><th>拼装段</th><th>字符</th><th>≈tokens</th></tr>' + rows +
+    '<tr class="total"><td>总计</td><td class="num">' + d.total_chars + '</td><td class="num">' + d.total_tokens_est + '</td></tr>' +
+    '</table><div class="hint">tokens 为粗略估算，实际以模型 tokenizer 为准。</div>';
+
+  const cid = $('pvChar').value;
+  $('pvLinks').innerHTML = '<a class="btn" href="/chat/' + encodeURIComponent(cid) + '">去和这个角色聊一句 →</a> ' +
+    '<a class="btn" href="/edit/' + encodeURIComponent(cid) + '">改它的角色卡</a>';
+}
+
+// ---------------------------------------------------------- 保存 / 还原 / 导入导出
+async function doSave() {
+  hideAll();
+  const r = await fetch(Q('/api/settings?mode=replace'), {
+    method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(collectDiff())
+  });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) { show('err', '保存失败：' + (d.error || r.status)); return; }
+  show('ok', '已保存，下一句话就生效（无需重启）。');
+  refreshDirty();
+  doPreview();
+}
+
+async function doReset() {
+  if (!confirm('把提示词与参数全部还原成出厂默认？\n（Redis 里那份会被删掉，角色卡不受影响）')) return;
+  hideAll();
+  const r = await fetch(Q('/api/settings/reset'), {method: 'POST'});
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) { show('err', '还原失败：' + (d.error || r.status)); return; }
+  applyToForm(d.settings);
+  show('ok', '已还原为出厂默认。');
+  doPreview();
+}
+
+function applyToForm(st) {
+  document.querySelectorAll('[data-skey]').forEach(el => {
+    const v = st[el.dataset.skey];
+    if (v === undefined || v === null) return;
+    if (el.dataset.kind === 'bool') el.value = v ? 'true' : 'false';
+    else if (Array.isArray(v)) el.value = JSON.stringify(v, null, 2);
+    else el.value = v;
+  });
+  if (st.char_limits) {
+    document.querySelectorAll('[data-lkey]').forEach(el => {
+      const v = st.char_limits[el.dataset.lkey];
+      if (v !== undefined && v !== null) el.value = v;
+    });
+  }
+  worldData = Array.isArray(st.world_entries) ? st.world_entries.slice() : [];
+  renderWorld();
+  refreshDirty();
+}
+
+function doExport() {
+  const blob = new Blob([JSON.stringify(collect(), null, 2)], {type: 'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'tavern-settings.json';
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+async function doImport(input) {
+  const file = input.files && input.files[0];
+  input.value = '';
+  if (!file) return;
+  hideAll();
+  let data;
+  try { data = JSON.parse(await file.text()); }
+  catch (e) { show('err', '文件不是合法 JSON：' + e); return; }
+  const r = await fetch(Q('/api/settings/import'), {
+    method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({settings: data})
+  });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) { show('err', '导入失败：' + (d.error || r.status)); return; }
+  applyToForm(d.settings);
+  show('ok', '已导入并保存。');
+  doPreview();
+}
+
+// ---------------------------------------------------------- 启动
+worldData = JSON.parse(document.getElementById('world-data').textContent || '[]');
+renderWorld();
+document.querySelectorAll('[data-skey]').forEach(el => {
+  if (el.tagName === 'SELECT' || el.tagName === 'TEXTAREA') el.addEventListener('change', schedulePreview);
+});
+$('worldRows').addEventListener('input', () => { clearTimeout(window._wt); window._wt = setTimeout(syncWorld, 400); });
+refreshDirty();
+doPreview();
+</script>
+{% endraw %}
+{% endblock %}

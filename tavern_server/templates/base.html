@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{% block title %}{{ site_title }}{% endblock %}</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+{% block head_extra %}{% endblock %}
+</head>
+<body class="{% block bodyclass %}{% endblock %}">
+{% block topbar %}
+{# 学馆模式（study_mode）不挂这条顶栏 —— 孩子的页面头顶不该有「提示词与参数」。 #}
+{% if not study_mode %}
+<header class="topbar">
+  <a class="brand" href="/">{% block brand %}{{ site_title }}{% endblock %}</a>
+  <span class="spacer"></span>
+  <a class="hint nav-link" href="/tavern">酒馆</a>
+  <a class="hint nav-link" href="/study">学堂</a>
+  <a class="hint nav-link" href="/stocks">股票</a>
+  <a class="hint nav-link" href="/macro">政策事件</a>
+  <a class="hint nav-link" href="/settings">提示词与参数</a>
+  <span class="meta">模型 {{ model }}</span>
+</header>
+{% endif %}
+{% endblock %}
+<main class="wrap">
+{% block body %}{% endblock %}
+</main>
+{% block scripts %}{% endblock %}
+</body>
+</html>

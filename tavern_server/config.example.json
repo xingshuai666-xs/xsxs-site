@@ -1,0 +1,45 @@
+{
+  "host": "127.0.0.1",
+  "port": 9002,
+  "redis_url": "redis://127.0.0.1:6379/0",
+  "key_prefix": "tavern:",
+
+  "_说明": "providers 里的 extra_body 放厂商私有参数，会原样并进请求体；provider 里也可写 max_tokens / temperature / top_p / request_timeout 覆盖全局值。",
+  "default_provider": "siliconflow",
+  "providers": [
+    {
+      "id": "siliconflow",
+      "name": "SiliconFlow · Qwen3.6-35B",
+      "base_url": "https://api.siliconflow.cn/v1",
+      "model": "Qwen/Qwen3.6-35B-A3B",
+      "api_key": "在这里填你的 key，不要提交到仓库",
+      "extra_body": { "enable_thinking": false }
+    },
+    {
+      "id": "deepseek",
+      "name": "DeepSeek V4.1-Flash（关闭思考链）",
+      "base_url": "https://api.deepseek.com/v1",
+      "model": "deepseek-flash",
+      "api_key": "sk-xxxxxxxx",
+      "extra_body": { "thinking": { "type": "disabled" } },
+      "max_tokens": 1024
+    }
+  ],
+
+  "max_history": 20,
+  "max_tokens": 700,
+  "temperature": 0.85,
+  "top_p": 0.9,
+  "request_timeout": 60,
+
+  "_重试说明": "model_retries = 上游超时/5xx 时自动重试几次（默认 2）。实测上游偶发会挂住不放，重试能救回大部分；单次超时是上面的 request_timeout（60s），最坏耗时约 60×3+退避 ≈ 3 分钟，与原来单次 180s 相当，但成功率显著提高。不想要重试就写成 0。",
+  "model_retries": 2,
+
+  "_提示词设置说明": "系统提示词模板 / 默认规则 / 历史后指令 / 作者注 / 世界书 / 占位符 / 采样参数 / 字段长度上限 / 生图 / 语音 的配置都在网页的 /settings 页面改，存在 Redis 键 tavern:settings 里，保存即时生效。这里写的同名值只作为「初始值」（Redis 里没有该项时生效）；网页上存过之后就以网页为准。",
+  "_生图与语音说明": "出图与配音走的是 providers 里某个服务商的 OpenAI 兼容端点：POST {base_url}/images/generations（Kolors 等）与 POST {base_url}/audio/speech（CosyVoice2）。用哪家、用哪个模型、音色、语速、提示词模板都在 /settings 页里配，不写死在代码里。默认用 default_provider。",
+  "settings_token": "",
+
+  "site_title": "酒馆 · Tavern",
+  "max_message_chars": 4000,
+  "conversation_ttl_days": 0
+}

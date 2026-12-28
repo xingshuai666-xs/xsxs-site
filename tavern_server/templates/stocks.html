@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}股票 · {{ site_title }}{% endblock %}
+
+{% block head_extra %}
+<link rel="stylesheet" href="{{ url_for('static', filename='stocks.css') }}?v={{ build }}">
+{% endblock %}
+
+{% block bodyclass %}sk-page{% endblock %}
+
+{% block body %}
+<div class="sk-head">
+  <div>
+    <h1>股票</h1>
+    <p class="hint">
+      原来首页上「汇金持仓」和「增持减持」是两张卡，其实看的是同一件事的两头：
+      <b>国家队在买什么</b>、<b>产业资本在卖什么</b>。合到这里，再加一层「为什么动」。
+    </p>
+  </div>
+</div>
+
+<div class="sk-grid">
+  <a class="sk-card" href="/huijin">
+    <span class="sk-kicker">ETF 份额</span>
+    <h2>汇金持仓</h2>
+    <p class="sk-desc">
+      23 只汇金系 ETF 的每日总份额，对照年报持仓算「还装不装得下」。
+      份额涨不等于汇金买 —— 缺口和板块互证才是判断依据。
+    </p>
+    <div class="sk-meta">
+      <span>每天 <b>07:30</b> 更新</span>
+      <span>含 AI 每日观察 + 当日申购排行</span>
+    </div>
+    <span class="sk-go">查看 →</span>
+  </a>
+
+  <a class="sk-card" href="/stock">
+    <span class="sk-kicker">公告</span>
+    <h2>增持减持</h2>
+    <p class="sk-desc">
+      最近 30 天的大股东与董监高增减持公告，按公告日汇总。
+      和汇金对照看：一边是托底的手，一边是套现的手。
+    </p>
+    <div class="sk-meta">
+      <span>每天 <b>08:00</b> 更新</span>
+      <span>按日、按股东、按变动方向可筛</span>
+    </div>
+    <span class="sk-go">查看 →</span>
+  </a>
+
+  <a class="sk-card" href="/macro">
+    <span class="sk-kicker">新闻</span>
+    <h2>政策事件</h2>
+    <p class="sk-desc">
+      央行 / 统计局 / 证监会 / 东财四源，只留「主体 + 动作」双命中，
+      外加海外科技线（英伟达、台积电、OpenAI、出口管制）。
+    </p>
+    <div class="sk-meta">
+      <span>每 <b>5 分钟</b> 轮询</span>
+      <span>今日日程 + AI 早读 + 事件时间线</span>
+    </div>
+    <span class="sk-go">查看 →</span>
+  </a>
+</div>
+
+<div class="sk-note">
+  <b>三者怎么配合看</b>
+  <p>
+    政策事件回答「为什么动」，汇金持仓回答「谁在托」，增持减持回答「谁在跑」。
+    单看任何一块都会误判：份额涨了可能只是散户申购，减持多了也可能只是股价太高。
+  </p>
+</div>
+{% endblock %}

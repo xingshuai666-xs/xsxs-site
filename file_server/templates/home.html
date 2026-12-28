@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>共享中心 - 首页</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Playfair+Display:wght@500;700&display=swap" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background: #F7F5F1;
+            color: #1E2227;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 40px 20px;
+        }
+
+        .container {
+            max-width: 960px;
+            width: 100%;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 60px;
+        }
+
+        .eyebrow {
+            display: inline-block;
+            background: #FFFFFF;
+            border: 1px solid #E7E3DA;
+            border-radius: 20px;
+            padding: 6px 16px;
+            font-size: 13px;
+            color: #6B7077;
+            margin-bottom: 20px;
+            font-weight: 500;
+        }
+
+        h1 {
+            font-family: 'Playfair Display', serif;
+            font-size: 56px;
+            font-weight: 700;
+            color: #1E2227;
+            line-height: 1.1;
+            letter-spacing: -0.02em;
+            margin-bottom: 16px;
+        }
+
+        .subtitle {
+            font-size: 18px;
+            color: #6B7077;
+            font-weight: 400;
+            line-height: 1.6;
+        }
+
+        .features-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 24px;
+            margin-top: 40px;
+        }
+
+        .feature-card {
+            background: #FFFFFF;
+            border: 1px solid #E7E3DA;
+            border-radius: 12px;
+            padding: 32px 28px;
+            text-decoration: none;
+            transition: all 0.3s ease;
+            display: flex;
+            flex-direction: column;
+            cursor: pointer;
+        }
+
+        .feature-card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 12px 24px rgba(0, 0, 0, 0.08);
+            border-color: #3C5A78;
+        }
+
+        .feature-icon {
+            width: 48px;
+            height: 48px;
+            background: #F7F5F1;
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 20px;
+            color: #3C5A78;
+            font-size: 22px;
+        }
+
+        .feature-card h3 {
+            font-family: 'Playfair Display', serif;
+            font-size: 22px;
+            font-weight: 600;
+            color: #1E2227;
+            margin-bottom: 12px;
+        }
+
+        .feature-card p {
+            color: #6B7077;
+            font-size: 15px;
+            line-height: 1.6;
+            flex-grow: 1;
+        }
+
+        .feature-arrow {
+            margin-top: 16px;
+            color: #3C5A78;
+            font-size: 18px;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+
+        .feature-card:hover .feature-arrow {
+            opacity: 1;
+        }
+
+        footer {
+            text-align: center;
+            margin-top: 60px;
+            color: #6B7077;
+            font-size: 14px;
+        }
+
+        @media (max-width: 768px) {
+            h1 { font-size: 40px; }
+            .features-grid { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <div class="eyebrow">多功能工具中心</div>
+            <h1>共享中心</h1>
+            <p class="subtitle">文件传输、网站导航、链接工具、AI 角色对话、股票（汇金 / 增减持 / 政策事件），一站式解决方案</p>
+        </header>
+
+        <div class="features-grid">
+            <a href="/upload-page" class="feature-card">
+                <div class="feature-icon">
+                    <i class="fa-solid fa-cloud-arrow-up"></i>
+                </div>
+                <h3>文件上传</h3>
+                <p>支持拖拽上传，自动清理10天前文件，实时同步公共剪贴板</p>
+                <div class="feature-arrow">→</div>
+            </a>
+
+            <a href="/websites" class="feature-card">
+                <div class="feature-icon">
+                    <i class="fa-solid fa-compass"></i>
+                </div>
+                <h3>常用网站</h3>
+                <p>管理常用网址，快速跳转，支持自定义添加和删除</p>
+                <div class="feature-arrow">→</div>
+            </a>
+
+            <a href="/url-joiner" class="feature-card">
+                <div class="feature-icon">
+                    <i class="fa-solid fa-link"></i>
+                </div>
+                <h3>链接拼接</h3>
+                <p>保存URL前缀，快速拼接参数并打开，提升工作效率</p>
+                <div class="feature-arrow">→</div>
+            </a>
+
+            <a href="http://127.0.0.1:9001/" class="feature-card" id="pay-card">
+                <div class="feature-icon">
+                    <i class="fa-solid fa-wallet"></i>
+                </div>
+                <h3>充值中心</h3>
+                <p>在线充值，支付宝/微信扫码支付，验证订单后生成编号，可查历史订单与优惠券</p>
+                <div class="feature-arrow">→</div>
+            </a>
+
+            <a href="http://127.0.0.1:9002/" class="feature-card" id="tavern-card">
+                <div class="feature-icon">
+                    <i class="fa-solid fa-mug-hot"></i>
+                </div>
+                <h3>酒馆 AI</h3>
+                <p>角色扮演式 AI 对话，可自建角色卡，流式回复，多会话管理</p>
+                <div class="feature-arrow">→</div>
+            </a>
+
+            <a href="http://127.0.0.1:9002/stocks" class="feature-card" id="stocks-card">
+                <div class="feature-icon">
+                    <i class="fa-solid fa-arrow-trend-up"></i>
+                </div>
+                <h3>股票</h3>
+                <p>汇金持仓、增持减持、政策事件合成一块：国家队在买什么、产业资本在卖什么、为什么动</p>
+                <div class="feature-arrow">→</div>
+            </a>
+        </div>
+
+        <script>
+            // 各子站卡片：自动适配当前主机名，局域网内其他设备也能正确跳转
+            //
+            // 两种访问方式要分开处理：
+            //   1. 走域名的 80 端口（nginx 按路径分流）→ 用相对路径，不带端口
+            //   2. 直连 :9000（IP 或局域网访问）→ 还是拼「主机名 + 端口」
+            // 判据是端口：80 端口在 location.port 里是空串（HTTP 默认端口会被省略）。
+            (function () {
+                var viaGateway = (location.port === '' || location.port === '80');
+
+                var map = {
+                    'pay-card': [9001, '/'],
+                    'tavern-card': [9002, '/'],
+                    'stocks-card': [9002, '/stocks']
+                };
+
+                // 只有网关模式下才有等价路径。充值中心绑在回环上，只能 SSH 隧道，永远走绝对地址。
+                var rel = {
+                    'tavern-card': '/tavern',
+                    'stocks-card': '/stocks'
+                };
+
+                Object.keys(map).forEach(function (id) {
+                    var a = document.getElementById(id);
+                    if (!a) return;
+                    if (viaGateway && rel[id]) {
+                        a.href = rel[id];
+                        a.target = '_self';
+                    } else {
+                        a.href = 'http://' + location.hostname + ':' + map[id][0] + map[id][1];
+                        a.target = '_blank';
+                    }
+                });
+            })();
+        </script>
+
+        <footer>
+            <p>© 2026 共享中心 · 让协作更简单</p>
+        </footer>
+    </div>
+</body>
+</html>

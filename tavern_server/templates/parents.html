@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#fff8ec">
+<title>家长看看 · {{ site_title }}</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='study.css') }}">
+</head>
+<body class="study-page parents-page">
+
+<!--
+  孩子那边只留一个先生、一句话、一个按钮。
+  所有「给大人看的东西」都收到这一页：学到哪了、这一课怎么上的、去哪儿改设置。
+-->
+<main class="p-wrap">
+
+  <a class="p-back" href="/study">← 回学堂</a>
+
+  <h1>家长看看</h1>
+  <p class="p-lede">
+    孩子那一页只有先生、一句话、一个按钮。这一页是给您的：
+    他学到哪了，这一课是怎么上的，哪些东西可以改。
+  </p>
+
+  <section class="p-card">
+    <h2>最近学到</h2>
+    <ul class="p-list" id="list">
+      <li class="p-empty">还没有上过课。</li>
+    </ul>
+  </section>
+
+  <section class="p-card">
+    <h2>一节课是怎么上的</h2>
+    <div class="p-how">
+      <div>
+        <b>先说，再问</b>
+        <p>先生把这一句念一遍，用一句大白话讲明白，再举个孩子身边就有的例子。听完才知道该往哪儿想。</p>
+      </div>
+      <div>
+        <b>只讲一句</b>
+        <p>这一课只讲这一句，不引别的经文。孩子会把先生说过的每句古文当真记住 ——
+           宁可讲得少，不能讲错。</p>
+      </div>
+      <div>
+        <b>四步走完才换下一句</b>
+        <p>引出、讲意思、提个问、收个尾。是状态机在推进，不是模型自己说「学完了」就算。</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="p-card">
+    <h2>内容与设置</h2>
+    <p class="p-note">
+      现在有四本：《论语》《孟子》《老子》《庄子》，右上角「换一本」可以切换。
+      想学的书架没有（比如唐诗、恐龙），孩子也可以自己说一个主题，先生现场备一册 ——
+      备出来的课会标成「自选」，原文是否可靠请您留意把关。
+    </p>
+    <p class="p-note">
+      内置四本的经文原文、出处、白话解释都写在课程数据里，不让模型生成 ——
+      它只负责把意思翻成孩子听得懂的话，所以不会编出一句不存在的「子曰」。
+      对话页右上角有一个朗读开关：默认只看字，点一下先生会读出来，再点一下就停。
+    </p>
+    <p class="p-links">
+      {% for b in books[:4] %}
+      <a href="/study/lesson/{{ b.id }}">《{{ b.title }}》全文</a>
+      {% endfor %}
+      <a href="/settings">提示词与参数</a>
+      <a href="/tavern">酒馆（原角色扮演，给孩子之外用）</a>
+    </p>
+  </section>
+
+</main>
+
+<script>
+const BOOKS = {{ books | tojson }};
+
+function esc(s) {
+  const d = document.createElement('div');
+  d.textContent = s == null ? '' : s;
+  return d.innerHTML;
+}
+
+function when(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return '';
+  const now = new Date();
+  const sameDay = d.toDateString() === now.toDateString();
+  const hm = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  return sameDay ? ('今天 ' + hm)
+                 : ((d.getMonth() + 1) + '月' + d.getDate() + '日 ' + hm);
+}
+
+(async function () {
+  const ul = document.getElementById('list');
+  let list = [];
+  try {
+    const r = await fetch('/api/conversations?mode=study');
+    list = await r.json();
+  } catch (e) { /* 没网就当没上过 */ }
+  if (!Array.isArray(list) || !list.length) return;
+
+  ul.innerHTML = '';
+  list.slice(0, 6).forEach(function (c) {
+    const st = c.study || {};
+    const book = BOOKS.find(function (b) { return b.id === st.book; }) || {};
+    const total = book.unit_count || (book.units || []).length || 0;
+    const idx = Number(st.unit || 0);
+    const done = !!st.done;
+    const li = document.createElement('li');
+    li.className = 'p-item';
+    li.innerHTML =
+        '<div class="p-item-main">'
+      +   '<b>' + esc(book.title || '这一课') + '</b>'
+      +   '<span class="p-item-pos">'
+      +     (done ? ('四句都学完了')
+                : ('学到第 ' + (idx + 1) + ' 句 · 共 ' + total + ' 句'))
+      +   '</span>'
+      + '</div>'
+      + '<div class="p-item-meta">'
+      +   '<span>' + esc(when(c.updated_at)) + '</span>'
+      +   (done ? '<span class="p-tag">已学完</span>'
+               : '<a class="p-go" href="/chat/' + encodeURIComponent(c.character_id)
+                 + '?conv=' + encodeURIComponent(c.id) + '">接着上</a>')
+      + '</div>';
+    ul.appendChild(li);
+  });
+})();
+</script>
+</body>
+</html>

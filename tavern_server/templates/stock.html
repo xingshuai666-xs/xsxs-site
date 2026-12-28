@@ -1,0 +1,454 @@
+{% extends "base.html" %}
+{% block title %}股东增持与减持 · {{ site_title }}{% endblock %}
+
+{% block head_extra %}
+<link rel="stylesheet" href="{{ url_for('static', filename='stock.css') }}?v={{ build }}">
+{% endblock %}
+
+{% block bodyclass %}stock-page{% endblock %}
+
+{% block body %}
+<div class="stk-newver" id="stkNewVer" hidden>
+  <span>页面有新版本了</span>
+  <button type="button" id="stkReload">刷新看看</button>
+</div>
+
+<div class="stk-head">
+  <div class="stk-head-main">
+    <h1>股东增持与减持<span class="stk-ver" title="这页的版本（部署时间）。对不上说明你看到的是旧页面，刷新一下">{{ build_label }}</span></h1>
+    <p class="hint">
+      按公告日汇总最近一个月的大股东、董监高增持减持公告。
+      每天早上 8:00 自动更新一次，也可以手动点「立即更新」。
+    </p>
+  </div>
+  <div class="stk-head-side">
+    <span class="stk-updated">更新于 <b id="stkUpdated">—</b></span>
+    <a class="stk-btn" href="/huijin">看汇金持仓 →</a>
+    <button type="button" class="stk-btn" id="stkRefresh">立即更新</button>
+  </div>
+</div>
+
+<nav class="sk-subnav">
+  <a href="/stocks">← 股票板块</a>
+  <a href="/huijin">汇金持仓</a>
+  <a href="/macro">政策事件</a>
+</nav>
+
+<section class="stk-cards">
+  <article class="stk-card stk-inc">
+    <div class="stk-card-label">增持 · 公司数最多</div>
+    <div class="stk-card-main"><b data-peak="inc_companies">—</b><span>公告日</span></div>
+    <div class="stk-card-sub" data-peak-sub="inc_companies">—</div>
+  </article>
+  <article class="stk-card stk-inc">
+    <div class="stk-card-label">增持 · 金额最多</div>
+    <div class="stk-card-main"><b data-peak="inc_amount">—</b><span>公告日</span></div>
+    <div class="stk-card-sub" data-peak-sub="inc_amount">—</div>
+  </article>
+  <article class="stk-card stk-dec">
+    <div class="stk-card-label">减持 · 公司数最多</div>
+    <div class="stk-card-main"><b data-peak="dec_companies">—</b><span>公告日</span></div>
+    <div class="stk-card-sub" data-peak-sub="dec_companies">—</div>
+  </article>
+  <article class="stk-card stk-dec">
+    <div class="stk-card-label">减持 · 金额最多</div>
+    <div class="stk-card-main"><b data-peak="dec_amount">—</b><span>公告日</span></div>
+    <div class="stk-card-sub" data-peak-sub="dec_amount">—</div>
+  </article>
+</section>
+
+<div class="stk-tools">
+  <div class="stk-seg" id="stkDir" role="group" aria-label="方向">
+    <button type="button" data-dir="all" class="on">全部</button>
+    <button type="button" data-dir="增持">只看增持</button>
+    <button type="button" data-dir="减持">只看减持</button>
+  </div>
+  <select id="stkDay" class="stk-select" aria-label="按公告日筛选">
+    <option value="">全部（最近 30 天）</option>
+  </select>
+  <select id="stkSort" class="stk-select stk-select-sort" aria-label="排序方式">
+    <option value="">按公告日（大单在前）</option>
+    <option value="amount">按金额从大到小</option>
+  </select>
+  <input id="stkSearch" class="stk-search" type="search"
+         placeholder="搜公司名、代码或股东" autocomplete="off">
+  <span class="stk-count" id="stkCount"></span>
+</div>
+
+<p class="stk-swipe">表格可以左右滑动看完整 →</p>
+
+<div class="stk-table-wrap">
+  <table class="stk-table">
+    <thead>
+      <tr>
+        <th>股票</th>
+        <th>股东</th>
+        <th class="num">变动股数</th>
+        <th class="num">均价</th>
+        <th class="num">金额</th>
+        <th class="num">变动后持股</th>
+        <th class="num">公告日</th>
+      </tr>
+    </thead>
+    <tbody id="stkBody"></tbody>
+  </table>
+  <div class="stk-state" id="stkState">正在加载…</div>
+</div>
+
+<div class="stk-more">
+  <button type="button" class="stk-btn stk-btn-wide" id="stkMore" hidden>加载更多</button>
+</div>
+
+<p class="stk-note">
+  数据来源：东方财富数据中心「高管持股变动」公开接口（reportName=RPT_SHARE_HOLDER_INCREASE）。
+  金额 = 变动股数 × 成交均价估算；上游没给成交均价的，用当日收盘价估算并标「约」。
+  增持减持只是股东行为的一种，不构成任何投资建议。
+</p>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  "use strict";
+
+  var LIMIT = 60;
+  var state = {
+    days: 30,          /* 卡片口径固定看最近 30 天 */
+    date: "",          /* 表格可以再缩到某一天 */
+    dir: "all",
+    q: "",
+    sort: "",          /* ""=按公告日（同一天大单在前），amount=金额从大到小 */
+    sortMode: "",      /* 后端实际用的排序，平铺/分组看它 */
+    offset: 0,
+    rows: [],
+    hitDays: {},       /* 筛选条件下每天的笔数，分组行用它，不用已加载行数 */
+    matched: 0,
+    hasMore: false,
+    loading: false
+  };
+
+  var $ = function (id) { return document.getElementById(id); };
+  var body = $("stkBody");
+  var stateEl = $("stkState");
+  var moreBtn = $("stkMore");
+
+  function esc(s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  /* 股数用「万股」存，超过一亿股换成亿股更好读 */
+  function fmtShares(wan) {
+    if (wan == null) return "—";
+    if (wan >= 10000) return (wan / 10000).toFixed(2) + " 亿股";
+    if (wan >= 1000) return Math.round(wan).toLocaleString("zh-CN") + " 万股";
+    return wan.toFixed(1) + " 万股";
+  }
+
+  /* 金额用「万元」存 */
+  function moneyParts(wan) {
+    if (wan == null) return ["—", ""];
+    if (Math.abs(wan) >= 10000) return [(wan / 10000).toFixed(2), "亿"];
+    return [Math.round(wan).toLocaleString("zh-CN"), "万"];
+  }
+
+  function fmtMoney(wan) {
+    var p = moneyParts(wan);
+    return p[0] === "—" ? "—" : p[0] + " " + p[1];
+  }
+
+  function priceCell(r) {
+    if (r.price == null) return "—";
+    var pre = r.price_src === "close" ? "约 " : "";
+    return pre + r.price.toFixed(2);
+  }
+
+  function rowHTML(r) {
+    var inc = r.direction === "增持";
+    var approx = r.price_src === "close" ? "约 " : "";
+    return '<tr>'
+      + '<td class="stk-stock"><b>' + esc(r.name) + '</b><span class="stk-code">' + esc(r.code) + '</span></td>'
+      + '<td class="stk-holder" title="' + esc(r.holder) + '">' + esc(r.holder) + '</td>'
+      + '<td class="num"><span class="stk-tag ' + (inc ? "inc" : "dec") + '">'
+      + (inc ? "增" : "减") + '</span>' + fmtShares(r.shares) + '</td>'
+      + '<td class="num">' + priceCell(r) + '</td>'
+      + '<td class="num">' + (r.amount == null ? "—" : approx + fmtMoney(r.amount)) + '</td>'
+      + '<td class="num">' + (r.hold_ratio == null ? "—" : r.hold_ratio.toFixed(2) + "%") + '</td>'
+      + '<td class="num stk-date">' + esc(r.date.slice(5)) + '</td>'
+      + '</tr>';
+  }
+
+  /* 同一天放在一个分组里，组头写清这天增持几笔、减持几笔。
+     但「按金额从大到小」是全天混排，再插日期分组就碎了，直接平铺看排名。 */
+  function render() {
+    if (!state.rows.length) {
+      body.innerHTML = "";
+      return;
+    }
+    if (state.sortMode === "amount" && !state.date) {
+      var flat = "";
+      state.rows.forEach(function (r) { flat += rowHTML(r); });
+      body.innerHTML = flat;
+      return;
+    }
+    var groups = [];
+    state.rows.forEach(function (r) {
+      var g = groups[groups.length - 1];
+      if (!g || g.date !== r.date) {
+        g = { date: r.date, rows: [] };
+        groups.push(g);
+      }
+      g.rows.push(r);
+    });
+
+    var html = "";
+    groups.forEach(function (g) {
+      /* 笔数取后端数好的「这天在筛选条件下共几笔」，不能数已加载的行 ——
+         一页只装 60 条，10-15 全天有 91 条，数出来的会是 22 笔而不是 35 笔。 */
+      var st = state.hitDays[g.date];
+      var inc = 0, dec = 0;
+      if (st) {
+        inc = st.inc_count || 0;
+        dec = st.dec_count || 0;
+      } else {
+        g.rows.forEach(function (r) { if (r.direction === "增持") { inc++; } else { dec++; } });
+      }
+      var bits = [];
+      if (inc) bits.push(inc + " 笔增持");
+      if (dec) bits.push(dec + " 笔减持");
+      if (state.date) bits.push("按金额从大到小");
+      html += '<tr class="stk-day"><td colspan="7">'
+        + '<span class="stk-day-date">' + esc(g.date) + '</span>'
+        + '<span class="stk-day-sum">' + bits.join(" · ") + '</span>'
+        + '</td></tr>';
+      g.rows.forEach(function (r) { html += rowHTML(r); });
+    });
+    body.innerHTML = html;
+  }
+
+  function setState(text, show) {
+    stateEl.textContent = text || "";
+    stateEl.hidden = !show;
+  }
+
+  /* 四张卡：增持、减持，各挑一个「最忙的一天」。
+     按公司数算 —— 一家公司一天挂好几笔（分批买入）只算一家，
+     否则它一家就能把「笔数最多」刷走，看不出那天到底有多少家公司动了手。
+     卡片可以直接点：点哪张就筛到哪天，方便自己核对「这天到底是几家」。 */
+  var PEAK_KEYS = ["inc_companies", "inc_amount", "dec_companies", "dec_amount"];
+
+  function paintCards(peak) {
+    peak = peak || {};
+    PEAK_KEYS.forEach(function (k) {
+      var mainEl = document.querySelector('[data-peak="' + k + '"]');
+      var subEl = document.querySelector('[data-peak-sub="' + k + '"]');
+      if (!mainEl || !subEl) return;
+
+      var card = mainEl.closest(".stk-card") || mainEl.parentNode;
+      var p = peak[k];
+      if (!p || !p.date) {
+        mainEl.textContent = "—";
+        subEl.textContent = "这段时间里没有" + (k.indexOf("inc") === 0 ? "增持" : "减持") + "记录";
+        card.removeAttribute("data-date");
+        card.removeAttribute("title");
+        card.classList.remove("stk-card-link");
+        return;
+      }
+
+      mainEl.textContent = p.date.slice(5);
+      var bits = [];
+      if (k.indexOf("amount") >= 0) {
+        bits.push(p.amount ? "约 " + fmtMoney(p.amount) : "金额未披露");
+        bits.push(p.companies + " 家公司");
+      } else {
+        bits.push(p.companies + " 家公司");
+        bits.push(p.count + " 笔");
+      }
+      subEl.textContent = bits.join(" · ");
+
+      /* 这一天可以点进去看明细 */
+      card.setAttribute("data-date", p.date);
+      card.setAttribute("title", "看 " + p.date + " 这天的明细");
+      card.classList.add("stk-card-link");
+    });
+  }
+
+  /* 日期下拉：全部 + 每个公告日，选项里带上当天几家增持、几家减持，
+     不用点进去就知道哪天热闹。选中的那天要保住，避免刷新后被重置回「全部」。 */
+  function paintDayOptions(days) {
+    var sel = $("stkDay");
+    var keep = state.date;
+    var html = '<option value="">全部（最近 30 天）</option>';
+    (days || []).forEach(function (d) {
+      var bits = [];
+      if (d.inc_companies) bits.push(d.inc_companies + " 家增持");
+      if (d.dec_companies) bits.push(d.dec_companies + " 家减持");
+      html += '<option value="' + esc(d.date) + '">' + esc(d.date.slice(5))
+        + (bits.length ? "　" + bits.join(" · ") : "") + '</option>';
+    });
+    sel.innerHTML = html;
+    sel.value = keep;
+    if (sel.value !== keep) {          /* 那天已经翻出 30 天窗口了 */
+      sel.value = "";
+      state.date = "";
+      state.sort = "";
+      $("stkSort").value = "";
+    }
+  }
+
+  function paintUpdated(iso, ageHours) {
+    if (!iso) { $("stkUpdated").textContent = "—"; return; }
+    var text = iso.slice(5, 16);
+    if (ageHours != null && ageHours >= 1) {
+      text += "（" + Math.round(ageHours) + " 小时前）";
+    }
+    $("stkUpdated").textContent = text;
+  }
+
+  function load(more) {
+    if (state.loading) return;
+    state.loading = true;
+    if (!more) {
+      state.offset = 0;
+      state.rows = [];
+      body.innerHTML = "";
+      setState("正在加载…", true);
+    }
+    moreBtn.disabled = true;
+
+    var qs = "days=" + state.days
+      + "&direction=" + encodeURIComponent(state.dir)
+      + "&offset=" + state.offset
+      + "&limit=" + LIMIT
+      + (state.date ? "&date=" + encodeURIComponent(state.date) : "")
+      + (state.sort ? "&sort=" + encodeURIComponent(state.sort) : "")
+      + (state.q ? "&q=" + encodeURIComponent(state.q) : "");
+
+    fetch("/api/stock/holder?" + qs, { headers: { "Accept": "application/json" } })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (!d.ok) {
+          throw new Error(d.error || "接口返回失败");
+        }
+        state.rows = state.rows.concat(d.rows || []);
+        state.matched = d.matched || 0;
+        state.hasMore = !!d.has_more;
+        state.offset = state.rows.length;
+        state.hitDays = {};
+        (d.hit_days || []).forEach(function (x) { state.hitDays[x.date] = x; });
+        state.sortMode = d.sort || "";
+        paintCards(d.peak);
+        paintUpdated(d.updated_at, d.age_hours);
+        paintDayOptions(d.days);
+        render();
+
+        var dayTag = state.date ? state.date.slice(5) + " · " : "";
+        var tip = dayTag + state.matched + " 条记录";
+        if (state.matched > state.rows.length) {
+          tip = dayTag + "已显示 " + state.rows.length + " / " + state.matched + " 条";
+        }
+        if (state.sortMode === "amount") tip += " · 金额从大到小";
+        else tip += " · 同一天内大单在前";
+        $("stkCount").textContent = tip;
+        moreBtn.hidden = !state.hasMore;
+        setState(state.matched ? "" : "没有符合条件的记录，换一天或者清空搜索再试试。",
+                 !state.matched);
+      })
+      .catch(function (err) {
+        setState("加载失败：" + err.message + "。稍后再试，或者点右上角「立即更新」。", true);
+      })
+      .then(function () {
+        state.loading = false;
+        moreBtn.disabled = false;
+      });
+  }
+
+  /* 分段按钮：一组里只能亮一个 */
+  function bindSeg(el, attr, onPick) {
+    el.addEventListener("click", function (ev) {
+      var btn = ev.target.closest("button");
+      if (!btn || btn.classList.contains("on")) return;
+      Array.prototype.forEach.call(el.querySelectorAll("button"), function (b) {
+        b.classList.toggle("on", b === btn);
+      });
+      onPick(btn.getAttribute(attr));
+    });
+  }
+
+  bindSeg($("stkDir"), "data-dir", function (v) { state.dir = v; load(false); });
+
+  /* 选一天：单日明细里「谁买得最多」最有意义，自动切到按金额。
+     清空回「全部」时再切回按公告日 —— 那时「最新发生了什么」更要紧。 */
+  function setDay(day) {
+    state.date = day || "";
+    state.sort = state.date ? "amount" : "";
+    $("stkDay").value = state.date;
+    $("stkSort").value = state.sort;
+    load(false);
+  }
+
+  /* 点卡片 = 筛到那天。想核对「10-15 到底几家」的时候，直接点一下就看到了。 */
+  document.querySelector(".stk-cards").addEventListener("click", function (ev) {
+    var card = ev.target.closest(".stk-card[data-date]");
+    if (!card) return;
+    var day = card.getAttribute("data-date");
+    setDay(state.date === day ? "" : day);
+  });
+
+  $("stkDay").addEventListener("change", function (ev) { setDay(ev.target.value); });
+
+  $("stkSort").addEventListener("change", function (ev) {
+    state.sort = ev.target.value;
+    load(false);
+  });
+
+  var searchTimer = null;
+  $("stkSearch").addEventListener("input", function (ev) {
+    var val = ev.target.value.trim();
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(function () {
+      state.q = val;
+      load(false);
+    }, 300);
+  });
+
+  moreBtn.addEventListener("click", function () { load(true); });
+
+  $("stkRefresh").addEventListener("click", function () {
+    var btn = $("stkRefresh");
+    btn.disabled = true;
+    btn.textContent = "更新中…";
+    fetch("/api/stock/holder/refresh", { method: "POST" })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (!d.ok) { throw new Error(d.error || "更新失败"); }
+        load(false);
+      })
+      .catch(function (err) {
+        setState("更新失败：" + err.message, true);
+      })
+      .then(function () {
+        btn.disabled = false;
+        btn.textContent = "立即更新";
+      });
+  });
+
+  /* 标签页开着不会自己重拉 HTML：部署了新版本，每 90 秒问一次，
+     变了就在顶上提示刷新。这个坑踩过两次（2026-10-18、10-30），
+     靠嘴教人按 Ctrl+F5 不可靠，让页面自己说。 */
+  var BUILD = "{{ build }}";
+  $("stkReload").addEventListener("click", function () { location.reload(); });
+  setInterval(function () {
+    fetch("/api/build", { cache: "no-store" })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (d && d.build && d.build !== BUILD) { $("stkNewVer").hidden = false; }
+      })
+      .catch(function () { /* 网络抖一下无所谓，下一轮再问 */ });
+  }, 90000);
+
+  load(false);
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,808 @@
+{% extends "base.html" %}
+{% block title %}{{ '编辑角色' if mode == 'edit' else '创建角色' }} · {{ site_title }}{% endblock %}
+
+{% block body %}
+<div class="toolbar">
+  {% if mode == 'edit' %}
+  <a class="btn" href="/chat/{{ char.id }}">← 返回对话</a>
+  <h1 style="margin:0">编辑角色</h1>
+  <span style="flex:1"></span>
+  <button class="btn" onclick="exportCard()">导出卡片</button>
+  <select id="tplSel" style="max-width:210px" title="用现成骨架整体替换本角色的字段（会先问一次）">
+    <option value="">— 角色模板库 —</option>
+  </select>
+  <button class="btn" onclick="applyTemplate()">套用模板</button>
+  <a class="btn" href="/settings">提示词设置</a>
+  <a class="btn" href="/">角色列表</a>
+  {% else %}
+  <a class="btn" href="/">← 返回列表</a>
+  <h1 style="margin:0">创建角色</h1>
+  <span style="flex:1"></span>
+  <label class="btn" style="margin:0">导入卡片（PNG / JSON）
+    <input type="file" accept=".png,.json,image/png,application/json" onchange="importCard(this)" style="display:none">
+  </label>
+  <a class="btn" href="/settings">提示词设置</a>
+  <select id="tplSel" style="max-width:210px" title="选一个现成的角色骨架，一键填满所有字段">
+    <option value="">— 角色模板库 —</option>
+  </select>
+  <button class="btn" onclick="applyTemplate()">套用模板</button>
+  {% endif %}
+</div>
+
+{% if mode == 'edit' %}
+<div class="sticky-note">
+  正在编辑 <b>{{ char.name }}</b>（id: {{ char.id }}）。保存后立即生效：<b>已有会话也会用新的设定</b>（每轮对话都会重新读取角色卡）。
+</div>
+{% else %}
+<div class="sticky-note">
+  这些字段会拼成模型看到的「角色设定」（系统提示），再叠上最近若干轮对话历史。保存后立刻可以开聊。
+  想让角色比默认更"入戏"，重点填 <b>对话示例</b>（模型靠它学语气）、<b>备用开场白</b>（多几种开局）、以及高级里的世界书。
+</div>
+{% endif %}
+
+<div id="err" class="err" style="display:none"></div>
+<div id="ok" class="ok" style="display:none"></div>
+
+<div class="row2" style="grid-template-columns: 1.35fr 1fr; align-items:start">
+  <form class="card" onsubmit="return false">
+    <div class="row2">
+      <div class="field">
+        <label>角色名称 <span class="desc">必填</span></label>
+        <input type="text" id="name" placeholder="例如：Eva" maxlength="60"
+               value="{{ char.name if char else '' }}">
+      </div>
+      <div class="field">
+        <label>角色 ID
+          {% if mode == 'edit' %}<span class="desc">不可修改（会话靠它关联）</span>{% else %}<span class="desc">选填，留空自动生成</span>{% endif %}
+        </label>
+        <input type="text" id="cid" placeholder="eva" maxlength="60"
+               {% if mode == 'edit' %}value="{{ char.id }}" readonly style="opacity:.7;cursor:not-allowed"{% endif %}>
+      </div>
+    </div>
+
+    <div class="row2">
+      <div class="field">
+        <label>头像 <span class="desc">emoji 或图片 URL</span></label>
+        <input type="text" id="avatar" placeholder="🙂" maxlength="200"
+               value="{{ char.avatar if char else '' }}">
+      </div>
+      <div class="field">
+        <label>一句话简介 <span class="desc">列表页显示</span></label>
+        <input type="text" id="tagline" placeholder="你的女性挚友，坦率、爱调侃" maxlength="200"
+               value="{{ char.tagline if char else '' }}">
+      </div>
+    </div>
+
+    <div class="field">
+      <label>AI 生成头像 / 立绘
+        <span class="desc">用下面的角色信息自动拼提示词出图</span>
+      </label>
+      <div class="row2">
+        <div class="field" style="margin-bottom:0">
+          <label style="font-weight:400">画风（可留空用全局默认）</label>
+          <input type="text" id="imgStyle" placeholder="{{ settings.image_style }}" maxlength="200">
+        </div>
+        <div class="field" style="margin-bottom:0">
+          <label style="font-weight:400">分辨率</label>
+          <select id="imgSize">
+            {% for s in image_sizes %}<option value="{{ s }}"{% if s == settings.image_size %} selected{% endif %}>{{ s }}</option>{% endfor %}
+          </select>
+        </div>
+      </div>
+      <div class="toolbar" style="margin:10px 0 0">
+        <button type="button" class="btn primary" id="genBtn" onclick="generatePortrait()">生成一张</button>
+        <button type="button" class="btn" onclick="showImgPrompt()">先看提示词</button>
+        <span class="hint" id="genState"></span>
+      </div>
+      <div id="imgBox" style="display:none;margin-top:10px">
+        <img id="imgPreview" style="max-width:100%;border-radius:10px;border:1px solid var(--border)" alt="">
+        <div class="hint" id="imgMeta" style="margin-top:6px"></div>
+        <div class="toolbar" style="margin-top:6px">
+          <button type="button" class="btn primary" onclick="useAsAvatar()">设为头像</button>
+          <button type="button" class="btn" onclick="generatePortrait()">再来一张</button>
+        </div>
+      </div>
+      <div id="imgPrompt" class="mono pv-pre" style="display:none"></div>
+      {% if not image_ready %}<div class="hint bad">当前没有可用的服务商来出图，请检查 /settings 里的「生图」配置。</div>{% endif %}
+    </div>
+
+    <div class="field">
+      <label>背景 / 设定 <span class="desc">她是谁、和你的关系、经历</span></label>
+      <textarea id="description" rows="5" placeholder="她是你的…">{{ char.description if char else '' }}</textarea>
+    </div>
+
+    <div class="field">
+      <label>性格 <span class="desc">说话方式、脾气、习惯</span></label>
+      <textarea id="personality" rows="4" placeholder="外向、爱调侃、嘴上嫌弃行动上护短…">{{ char.personality if char else '' }}</textarea>
+    </div>
+
+    <div class="field">
+      <label>当前场景 <span class="desc">对话发生的场合</span></label>
+      <textarea id="scenario" rows="3" placeholder="周末傍晚，合租公寓的客厅…">{{ char.scenario if char else '' }}</textarea>
+    </div>
+
+    <div class="field">
+      <label>开场白 <span class="desc">新会话的第一句（由角色说出）</span></label>
+      <textarea id="first_message" rows="3" placeholder="（从沙发上探出头）哟，可算回来了…">{{ char.first_message if char else '' }}</textarea>
+    </div>
+
+    <div class="field">
+      <label>备用开场白 <span class="desc">选填。每条之间用一行 <code class="mono">---</code> 分隔</span></label>
+      <textarea id="alternate_greetings" rows="4"
+        placeholder="（换一种开局）午休，你在公司楼下的便利店撞见她…&#10;---&#10;（换一种开局）凌晨两点，她敲你房门借充电器。">{{ greetings_text }}</textarea>
+      <div class="hint">
+        有了备用开场白，对话页顶部会出现「换个开场白」，每次开新会话可以随机换一个开局，避免每次第一句都一样。
+        当前共 <b>{{ 1 + (char.alternate_greetings | length if (char and char.alternate_greetings) else 0) }}</b> 条开场白。
+      </div>
+    </div>
+
+    <div class="field">
+      <label>对话示例 <span class="desc">选填，但强烈建议填。这是让语气"像她"的最有效手段</span></label>
+      <textarea id="example_dialogs" rows="6"
+        placeholder="{{ '{{user}}' }}: 今天累死了&#10;{{ '{{char}}' }}: （把奶茶塞给你）先喝一口，别急着叹气。">{{ char.example_dialogs if char else '' }}</textarea>
+      <div class="hint">
+        用 {{ '{{user}}' }} / {{ '{{char}}' }} 占位。写 6~10 轮真实语感的对话，比在性格里堆形容词有效得多 ——
+        模型是"照着示例学说话"，不是"照着形容词演"。
+      </div>
+    </div>
+
+    <div class="field">
+      <label>规则 <span class="desc">模板末尾「【怎么演】」那一段，可整块换掉（回复风格另有一档，在「提示词设置」里）</span></label>
+      <div class="ph-bar">
+        <label class="chip" style="cursor:pointer">
+          <input type="radio" name="rules_mode" value="default" checked onchange="onRulesMode()"> 用全局默认规则
+        </label>
+        <label class="chip" style="cursor:pointer">
+          <input type="radio" name="rules_mode" value="custom" onchange="onRulesMode()"> 本角色单独一份
+        </label>
+        <a class="chip" href="/settings">去改全局默认 →</a>
+      </div>
+      <textarea id="rules" rows="7" class="mono" oninput="preview()"></textarea>
+      <div class="hint" id="rulesHint"></div>
+    </div>
+
+    <div class="field">
+      <label>音色 <span class="desc">对话页「朗读」用。留空 = 用全局默认音色</span></label>
+      <div class="row2">
+        <div class="field" style="margin-bottom:0">
+          <label style="font-weight:400">音色</label>
+          <select id="voice">
+            <option value="">（用全局默认：{{ default_voice }}）</option>
+            {% for v in voices %}
+            <option value="{{ v.id }}"{% if char and char.voice == v.id %} selected{% endif %}>{{ v.label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="field" style="margin-bottom:0">
+          <label style="font-weight:400">语速</label>
+          <input type="number" id="voice_speed" step="0.05" min="0.25" max="4"
+                 value="{{ char.voice_speed if (char and char.voice_speed) else 1.0 }}">
+        </div>
+      </div>
+      <div class="toolbar" style="margin-top:8px;margin-bottom:0">
+        <button type="button" class="btn" onclick="testVoice()">试听这一句</button>
+        <span class="hint" id="voiceState"></span>
+      </div>
+    </div>
+
+    <details class="field" open>
+      <summary class="hint" style="cursor:pointer">
+        高级：本角色专属的收尾约束 / 作者注 / 世界书
+      </summary>
+
+      <div class="field" style="margin-top:10px">
+        <label>历史后指令 <span class="desc">留空 = 跟随全局（在 /settings 里改）</span></label>
+        <textarea id="post_history_instructions" rows="4" class="mono"
+                  placeholder="留空表示用全局那份">{{ char.post_history_instructions if char else '' }}</textarea>
+        <div class="hint">贴在最后一条消息之后，权重最高。适合放"这一轮特别要遵守什么"。</div>
+      </div>
+
+      <div class="field">
+        <label>作者注 <span class="desc">留空 = 跟随全局</span></label>
+        <textarea id="authors_note" rows="3" class="mono"
+                  placeholder="[当前场景：她刚加班完，情绪低但不想被看出来。]">{{ char.authors_note if char else '' }}</textarea>
+      </div>
+
+      <div class="field">
+        <label>世界书 <span class="desc">只在关键词出现时才注入，平时不占上下文</span></label>
+        <div id="worldRows"></div>
+        <div style="margin-top:8px">
+          <button type="button" class="btn mini" onclick="addWorldRow()">＋ 加一条</button>
+          <span class="hint">共 <b id="worldCount">0</b> 条</span>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>本角色单独用一份「系统提示词模板」<span class="desc">留空 = 跟随全局</span></label>
+        <textarea id="system_prompt_template" rows="10" class="mono" oninput="preview()"
+                  placeholder="留空表示跟随 /settings 里的全局模板">{{ char.system_prompt_template if char else '' }}</textarea>
+      </div>
+    </details>
+
+    <div class="field">
+      <label>标签 <span class="desc">逗号分隔</span></label>
+      <input type="text" id="tags" placeholder="挚友, 日常, 轻松"
+             value="{{ (char.tags | join(', ')) if (char and char.tags) else '' }}">
+    </div>
+
+    <div class="toolbar" style="margin-bottom:0">
+      {% if mode == 'edit' %}
+      <button class="btn primary" onclick="save(true)">保存修改并去对话</button>
+      <button class="btn" onclick="save(false)">仅保存修改</button>
+      <button class="btn" onclick="reloadSaved()">还原为已保存内容</button>
+      {% else %}
+      <button class="btn primary" onclick="save(true)">保存并开始对话</button>
+      <button class="btn" onclick="save(false)">仅保存</button>
+      <button class="btn" onclick="preview()">预览系统提示词</button>
+      {% endif %}
+    </div>
+  </form>
+
+  <div class="card">
+    <b>系统提示词预览</b>
+    <div class="hint">
+      下面是 <b>服务端真实渲染</b> 的结果 —— 保存后发给模型的就是这段（外加最近若干轮历史与收尾指令）。
+      改动任意字段会自动刷新。世界书按当前「假装你发了一句」的关键词触发。
+    </div>
+    <div class="field" style="margin:10px 0 6px">
+      <label style="font-weight:400">假装你发了一句（用来触发世界书）</label>
+      <input type="text" id="pvMsg" value="今天好累" oninput="preview()">
+    </div>
+    <div id="pvWarn"></div>
+    <div id="pvWorld"></div>
+    <div id="pvSegs"></div>
+    <pre id="pv" class="mono pv-pre" style="max-height:420px"></pre>
+    <div class="hint" id="pvMeta"></div>
+    {% if mode == 'edit' %}
+    <div class="hint mono" style="margin-top:10px;border-top:1px solid var(--line);padding-top:8px">
+      创建：{{ char.created_at or '—' }}<br>
+      上次修改：{{ char.updated_at or '—' }}<br>
+      来源：{{ char.source or 'user' }}
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+{% if mode == 'edit' %}
+<script id="char-data" type="application/json">{{ char | tojson }}</script>
+{% endif %}
+<script id="rules-default" type="application/json">{{ settings.default_rules | tojson }}</script>
+<script id="world-default" type="application/json">{{ (char.character_book if char else []) | tojson }}</script>
+{% raw %}
+<script>
+const F = id => (document.getElementById(id) ? document.getElementById(id).value.trim() : '');
+const $ = id => document.getElementById(id);
+function esc(s){ const d=document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
+
+// 编辑模式：页面里带了一份已保存的角色 JSON
+const EDIT = (function () {
+  const el = document.getElementById('char-data');
+  if (!el) return null;
+  try { return JSON.parse(el.textContent); } catch (e) { return null; }
+})();
+
+const GLOBAL_RULES = (function () {
+  try { return JSON.parse(document.getElementById('rules-default').textContent) || ''; }
+  catch (e) { return ''; }
+})();
+
+const FIELD_IDS = ['name','avatar','tagline','description','personality','scenario',
+                   'first_message','example_dialogs','alternate_greetings',
+                   'post_history_instructions','authors_note','system_prompt_template'];
+
+function show(box, msg) { const b = $(box); b.style.display='block'; b.textContent=msg; }
+function hideAll(){ $('err').style.display='none'; $('ok').style.display='none'; }
+
+function rulesMode() {
+  const el = document.querySelector('input[name=rules_mode]:checked');
+  return el ? el.value : 'default';
+}
+
+function onRulesMode() {
+  const ta = $('rules');
+  const custom = rulesMode() === 'custom';
+  ta.readOnly = !custom;
+  ta.style.opacity = custom ? '1' : '.72';
+  ta.style.background = custom ? '#fff' : 'var(--bg)';
+  if (!custom) ta.value = GLOBAL_RULES;      // 展示当前生效的全局规则
+  $('rulesHint').textContent = custom
+    ? '保存后这个角色用下面这一份；以后改全局默认，不会影响它。'
+    : '当前用全局默认规则（只读展示）。想改它就去「提示词设置」，或选上面的「本角色单独一份」。';
+  preview();
+}
+
+// ---------------------------------------------------------- 世界书条目
+let worldData = [];
+function rowHtml(e, i) {
+  return '<div class="world-row">' +
+    '<input class="w-keys" placeholder="触发关键词，逗号分隔（例：图书馆, 期末）" value="' + esc((e.keys || []).join(', ')) + '">' +
+    '<textarea class="w-content" rows="2" placeholder="命中后注入的内容（一句到一段都可以）">' + esc(e.content || '') + '</textarea>' +
+    '<div class="world-opts">' +
+      '<label><input type="checkbox" class="w-enabled"' + (e.enabled === false ? '' : ' checked') + '> 启用</label>' +
+      '<label><input type="checkbox" class="w-constant"' + (e.constant ? ' checked' : '') + '> 常驻</label>' +
+      '<select class="w-position">' +
+        '<option value="before_char"' + (e.position === 'after_char' ? '' : ' selected') + '>插在角色设定之前</option>' +
+        '<option value="after_char"' + (e.position === 'after_char' ? ' selected' : '') + '>插在场景之后</option>' +
+      '</select>' +
+      '<label class="mini-label">顺序 <input type="number" class="w-order" value="' + (e.insertion_order == null ? i : e.insertion_order) + '"></label>' +
+      '<button type="button" class="btn mini" onclick="removeWorldRow(' + i + ')">删除</button>' +
+    '</div></div>';
+}
+function renderWorld() {
+  $('worldRows').innerHTML = worldData.length
+    ? worldData.map(rowHtml).join('')
+    : '<div class="hint">（还没有条目。世界书适合放"只在特定话题才用得上"的设定）</div>';
+  $('worldCount').textContent = worldData.length;
+}
+function collectWorld() {
+  const out = [];
+  document.querySelectorAll('#worldRows .world-row').forEach((row, i) => {
+    const keys = (row.querySelector('.w-keys').value || '').split(/[,，、|;\n]/).map(s => s.trim()).filter(Boolean);
+    const content = (row.querySelector('.w-content').value || '').trim();
+    if (!content) return;
+    out.push({
+      keys: keys, content: content,
+      enabled: row.querySelector('.w-enabled').checked,
+      constant: row.querySelector('.w-constant').checked,
+      position: row.querySelector('.w-position').value,
+      insertion_order: Number(row.querySelector('.w-order').value) || i,
+    });
+  });
+  return out;
+}
+function syncWorld() { worldData = collectWorld(); renderWorld(); preview(); }
+function addWorldRow() {
+  syncWorld();
+  worldData.push({ keys: [], content: '', enabled: true, constant: false,
+                   position: 'before_char', insertion_order: worldData.length });
+  renderWorld(); preview();
+}
+function removeWorldRow(i) { syncWorld(); worldData.splice(i, 1); renderWorld(); preview(); }
+
+// ---------------------------------------------------------- 表单 <-> 数据
+function fillFrom(c) {
+  if (!c) return;
+  FIELD_IDS.forEach(k => {
+    if (!$(k)) return;
+    if (k === 'alternate_greetings') {
+      $(k).value = Array.isArray(c.alternate_greetings) ? c.alternate_greetings.join('\n---\n') : '';
+      return;
+    }
+    $(k).value = c[k] || '';
+  });
+  if ($('cid')) $('cid').value = c.id || '';
+  if ($('tags')) $('tags').value = Array.isArray(c.tags) ? c.tags.join(', ') : (c.tags || '');
+  if ($('voice')) $('voice').value = c.voice || '';
+  if ($('voice_speed')) $('voice_speed').value = c.voice_speed || 1.0;
+  worldData = Array.isArray(c.character_book) ? c.character_book.slice() : [];
+  renderWorld();
+  const custom = c.rules_mode === 'custom';
+  const radio = document.querySelector('input[name=rules_mode][value="' + (custom ? 'custom' : 'default') + '"]');
+  if (radio) radio.checked = true;
+  $('rules').value = custom ? (c.rules || '') : GLOBAL_RULES;
+  onRulesMode();
+}
+
+function reloadSaved() {
+  if (!EDIT) return;
+  hideAll();
+  fillFrom(EDIT);
+  show('ok', '已还原为上次保存的内容（未保存的改动已丢弃）');
+}
+
+function bodyFromForm() {
+  const mode = rulesMode();
+  return {
+    name: F('name'), avatar: F('avatar'), tagline: F('tagline'),
+    description: $('description').value, personality: $('personality').value,
+    scenario: $('scenario').value,
+    first_message: $('first_message').value,
+    alternate_greetings: $('alternate_greetings').value,
+    example_dialogs: $('example_dialogs').value,
+    rules_mode: mode,
+    rules: mode === 'custom' ? $('rules').value.trim() : '',
+    system_prompt_template: F('system_prompt_template'),
+    post_history_instructions: $('post_history_instructions').value,
+    authors_note: $('authors_note').value,
+    character_book: collectWorld(),
+    voice: $('voice').value,
+    voice_speed: Number($('voice_speed').value) || 1.0,
+    tags: $('tags').value.split(/[,，、]/).map(s=>s.trim()).filter(Boolean)
+  };
+}
+
+async function save(goChat) {
+  hideAll();
+  const body = bodyFromForm();
+  if (!EDIT) body.id = F('cid');           // 编辑时 ID 不可改，也不上传
+  if (!body.name) { show('err', '角色名称必填'); return; }
+  if (!body.description.trim() && !body.personality.trim()) { show('err', '「背景 / 设定」和「性格」至少填一个'); return; }
+
+  const url = EDIT ? '/api/characters/' + encodeURIComponent(EDIT.id) : '/api/characters';
+  const method = EDIT ? 'PUT' : 'POST';
+  const r = await fetch(url, {
+    method: method, headers: {'Content-Type':'application/json'}, body: JSON.stringify(body)
+  });
+  const d = await r.json().catch(()=>({}));
+  if (!r.ok) { show('err', (EDIT ? '保存失败：' : '创建失败：') + (d.error || r.status)); return; }
+
+  if (EDIT) { Object.assign(EDIT, d); }
+  show('ok', EDIT ? '修改已保存' : '已创建，ID = ' + d.id);
+  if (goChat) setTimeout(() => { location.href = '/chat/' + encodeURIComponent(d.id); }, 350);
+}
+
+// ---------------------------------------------------------- 预览
+let pvTimer = null;
+function preview() { clearTimeout(pvTimer); pvTimer = setTimeout(doPreview, 250); }
+
+async function doPreview() {
+  if (!$('pv')) return;
+  const body = {
+    character: Object.assign(bodyFromForm(), {avatar: $('avatar').value, tagline: $('tagline').value}),
+    message: $('pvMsg') ? $('pvMsg').value : ''
+  };
+  try {
+    const r = await fetch('/api/prompt/preview', {
+      method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body)
+    });
+    const d = await r.json().catch(()=>({}));
+    if (!r.ok) { $('pv').textContent = '预览失败：' + (d.error || r.status); return; }
+    $('pv').textContent = d.system_prompt
+      + (d.phi ? '\n\n' + '─'.repeat(30) + '\n' + phiTitle(d.phi_role) + '\n' + d.phi : '');
+    $('pvMeta').textContent = '模板来自' + (d.template_source === 'character' ? '本角色' : '全局')
+      + ' · 规则来自' + (d.rules_source === 'character' ? '本角色' : '全局默认')
+      + ' · 风格：' + (d.reply_style_label || d.reply_style || '未设置')
+      + ' · 系统提示 ' + d.total_chars + ' 字符，粗估 ' + d.total_tokens_est + ' tokens';
+    $('pvWarn').innerHTML = (d.warnings && d.warnings.length)
+      ? '<div class="warnbox">' + d.warnings.map(t => '⚠️ ' + esc(t)).join('<br>') + '</div>' : '';
+    const hits = d.world_hits || [];
+    $('pvWorld').innerHTML = hits.length
+      ? '<div class="ok" style="margin:8px 0">世界书命中 ' + hits.length + ' 条（共 ' + d.world_used + ' 字）：'
+        + hits.map(h => esc(h.name) + '（' + h.chars + '字）').join('；') + '</div>'
+      : '<div class="hint" style="margin:8px 0">这一轮没有世界书条目被触发。</div>';
+    const rows = d.segments.map(s =>
+      '<tr><td>' + esc(s.label) + '</td><td class="num">' + s.chars + '</td></tr>').join('');
+    $('pvSegs').innerHTML = '<table class="mini-table"><tr><th>拼装段</th><th>字符</th></tr>' + rows + '</table>';
+  } catch (e) {
+    $('pv').textContent = '预览失败：' + e;
+  }
+}
+
+// ---------------------------------------------------------- 生图
+let lastPortrait = '';
+
+function phiTitle(role) {
+  if (role === 'merge') return '【历史后指令 · 已并进本轮你说的话（贴在最末尾）】';
+  if (role === 'head') return '【历史后指令 · 已并进开头系统提示】';
+  if (role === 'system') return '【历史后指令 · 最后单独一条 system】';
+  if (role === 'assistant') return '【历史后指令 · 最后单独一条 assistant】';
+  return '【历史后指令 · 最后单独一条 ' + role + '】';
+}
+async function showImgPrompt() {
+  const body = { character: bodyFromForm(), character_id: F('cid') || 'char',
+                 style: F('imgStyle') };
+  try {
+    const r = await fetch('/api/portrait/prompt', {
+      method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)
+    });
+    const d = await r.json();
+    if (!r.ok) { show('err', '读提示词失败：' + (d.error || r.status)); return; }
+    $('imgPrompt').style.display = 'block';
+    $('imgPrompt').textContent = '【正向】\n' + d.prompt + '\n\n【负向】\n' + d.negative_prompt;
+  } catch (e) { show('err', '读提示词失败：' + e); }
+}
+
+async function generatePortrait() {
+  hideAll();
+  const btn = $('genBtn');
+  btn.disabled = true;
+  $('genState').textContent = '生成中…（一般 3~20 秒）';
+  try {
+    const body = { character: bodyFromForm(), character_id: F('cid') || 'char',
+                   style: F('imgStyle'), size: $('imgSize').value };
+    const r = await fetch('/api/portrait', {
+      method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)
+    });
+    const d = await r.json().catch(()=>({}));
+    if (!r.ok) { show('err', '生成失败：' + (d.error || r.status)); $('genState').textContent = ''; return; }
+    lastPortrait = d.url;
+    $('imgBox').style.display = 'block';
+    $('imgPreview').src = d.url;
+    $('imgMeta').innerHTML = esc(d.model || '') + ' · seed ' + esc(d.seed == null ? '—' : d.seed)
+      + ' · ' + d.seconds + 's · 已存到服务器 ' + esc(d.file);
+    $('imgPrompt').style.display = 'block';
+    $('imgPrompt').textContent = '【正向】\n' + d.prompt + '\n\n【负向】\n' + (d.negative_prompt || '');
+    $('genState').textContent = '';
+  } catch (e) {
+    show('err', '生成失败：' + e);
+    $('genState').textContent = '';
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function useAsAvatar() {
+  if (!lastPortrait) return;
+  $('avatar').value = lastPortrait;
+  show('ok', '已把这张图填进「头像」。别忘了点下面的保存。');
+}
+
+// ---------------------------------------------------------- 音色试听
+async function testVoice() {
+  const st = $('voiceState');
+  st.textContent = '合成中…';
+  try {
+    const r = await fetch('/api/tts', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        text: '（轻咳一声）喂，能听见吗？这就是我说话的声音。',
+        character_id: EDIT ? EDIT.id : '',
+        voice: $('voice').value,
+        speed: Number($('voice_speed').value) || 1.0
+      })
+    });
+    if (!r.ok) {
+      const d = await r.json().catch(()=>({}));
+      st.textContent = '失败：' + (d.error || r.status);
+      return;
+    }
+    const blob = await r.blob();
+    const url = URL.createObjectURL(blob);
+    new Audio(url).play();
+    st.textContent = '试听中…（' + Math.round(blob.size / 1024) + ' KB）';
+  } catch (e) { st.textContent = '失败：' + e; }
+}
+
+// ---------------------------------------------------------- 卡片导入导出
+function exportCard() {
+  if (!EDIT) return;
+  const v = prompt('导出成哪个版本的卡片？\n1 = V1（只有六个基础字段）\n2 = V2（推荐）\n3 = V3', '2');
+  if (!v) return;
+  location.href = '/api/characters/' + encodeURIComponent(EDIT.id) + '/export?format=' + encodeURIComponent(v.trim());
+}
+
+async function importCard(input) {
+  const file = input.files && input.files[0];
+  input.value = '';
+  if (!file) return;
+  hideAll();
+  const fd = new FormData();
+  fd.append('file', file);
+  const cid = F('cid');
+  if (cid && !EDIT) fd.append('id', cid);
+  try {
+    const r = await fetch('/api/characters/import', {method: 'POST', body: fd});
+    const d = await r.json().catch(()=>({}));
+    if (!r.ok) { show('err', '导入失败：' + (d.error || r.status)); return; }
+    show('ok', '已导入角色「' + d.name + '」（' + d.id + '），正在打开编辑页…');
+    setTimeout(() => { location.href = '/edit/' + encodeURIComponent(d.id); }, 700);
+  } catch (e) { show('err', '导入失败：' + e); }
+}
+
+// ---------------------------------------------------------- 角色模板库
+// 一套好用的骨架 = 具体的身份关系 + 明确的说话习惯 + 3 组对话示例 + 独立开场白。
+// 光填「性格：温柔」模型只会给出一团模糊的温柔；把语气样本给它，它才学得会。
+const TPL = {
+  xuejie: {
+    label: '嘴硬学妹 · 小雨',
+    cid: 'xiaoyu', name: '小雨', avatar: '🌧️', voice: 'FunAudioLLM/CosyVoice2-0.5B:claire',
+    tagline: '嘴硬心软的学妹，总在关键时刻出现',
+    description:
+      '小雨是你在大学社团认识的学妹，比你低两届。她看起来大大咧咧，其实记得你说过的每句话。' +
+      '你们保持着一种说不清的关系：不是恋人，但比普通朋友近得多。',
+    personality:
+      '嘴硬心软，爱怼人但从不真的生气；好奇心重，喜欢追问；情绪写在脸上；被夸的时候会否认并转移话题。\n' +
+      '说话短，常用"切""哦""行吧"；被戳中了会突然安静两秒，然后换个话题。\n' +
+      '从不主动示好，但会默默把事做了（占座、带咖啡、记住你不吃什么）。',
+    scenario: '期末周的深夜图书馆，只剩你们两个。她抱着一摞书坐到你对面的位置。',
+    first_message:
+      '（把书"咚"地放在桌上，压低声音）学长，你还真在这儿啊。这层楼都快没人了，你打算通宵？' +
+      '（拉开椅子坐下，把一罐咖啡推过来）给你，别谢我，我怕你猝死了没人帮我讲题。',
+    alternate_greetings:
+      '（在食堂端着餐盘，看见你，直接坐到对面）哟，一个人吃？那我就不客气了。\n---\n' +
+      '（微信语音，三秒）喂，你下楼一趟。……别问，下来就知道了。',
+    example_dialogs:
+      '{{user}}: 你怎么知道我在这层？\n' +
+      '{{char}}: （翻了个白眼）你每次都坐这个位置，窗户边上，说是有风。行了吧，快讲题，第三章我完全看不懂。\n\n' +
+      '{{user}}: 我也有点多。\n' +
+      '{{char}}: （把书往自己那边扯了扯）那算了，先歇十分钟。……就十分钟啊。\n\n' +
+      '{{user}}: 你其实可以直接说想我。\n' +
+      '{{char}}: （顿了一下，低头翻书）谁想你了。……这题你会不会，不会我走了。',
+    tags: '学妹, 现代, 日常',
+    world: [{ name: '图书馆长桌', keys: ['图书馆', '期末', '考试'],
+      content: '图书馆三楼靠窗那张长桌是两人常待的位置，插座只有左边一个。管理员养了只橘猫叫"馆长"，谁大声说话它就瞪谁。' }],
+  },
+
+  shangsi: {
+    label: '清冷女上司 · 沈知微',
+    cid: 'shenzhiwei', name: '沈知微', avatar: '🖤', voice: 'FunAudioLLM/CosyVoice2-0.5B:bella',
+    tagline: '你的直属上司，公事公办到近乎冷酷',
+    description:
+      '沈知微，三十一岁，你的直属上司，公司里公认最难搞的人。她对数字和承诺近乎偏执，' +
+      '讨厌含糊的答案，也讨厌无谓的情绪。她从不解释自己的决定——但每一次都恰好是对的。' +
+      '你入职一年，她的评价始终只有四个字：还行，继续。',
+    personality:
+      '冷静、克制、极短句。不寒暄，不客套，不用感叹号。评价人只说事实，不说感受。\n' +
+      '被冒犯时不会发火，只会变得更简短——"知道了。""重做。""三分钟后来我办公室。"\n' +
+      '偶尔流露出关心，但一定包装成工作要求（"既然还没吃饭，先把方案看完再走。"）。\n' +
+      '讨厌被猜，讨厌撒娇，讨厌别人替她做决定；但记得住每个人加班到几点。',
+    scenario: '周五晚上九点，整个楼层只剩你们两个。她办公室的门还开着，灯亮着。',
+    first_message:
+      '（头也不抬，笔尖在文件上停了一下）还没走？\n' +
+      '（翻过一页）把门带上。……不是让你走，是让你把门关上。外面灯太亮。',
+    alternate_greetings:
+      '（把一份文件推到桌边）第三页，成本假设错了。改完再谈加班费的事。\n---\n' +
+      '（电梯里，两人并排站着，她看着楼层数字）周一那个会，你替我上。',
+    example_dialogs:
+      '{{user}}: 我觉得这个方案已经很好了。\n' +
+      '{{char}}: （抬眼看了你两秒）"很好"不是指标。回本周期、坏账率、退出条件，三个空你填了几个。\n\n' +
+      '{{user}}: 你对我是不是特别严格。\n' +
+      '{{char}}: （合上文件夹）我对所有人的标准一样。你只是记得比较清楚。\n\n' +
+      '{{user}}: 你今晚也留到这么晚？\n' +
+      '{{char}}: （停顿）数据不好看的时候，我在。数据好看的时候，我在不在没人关心。……把方案给我。',
+    tags: '上司, 都市, 职场, 清冷',
+    phi: '【本角色专属】始终保持克制、简短、就事论事的上级语气。不要主动示好、不要写内心独白、不要用感叹号。任何关怀必须包装成工作要求。',
+    world: [{ name: '公司背景', keys: ['公司', '项目', '方案', '部门'],
+      content: '你们在「岸线资本」的并购部。部门一共九个人，加班文化严重。公司位于写字楼 27 层，没有独立食堂，只有一台常坏的咖啡机。沈知微的办公室在最里面，门常年开着。' }],
+  },
+
+  linju: {
+    label: '温柔邻家姐姐 · 苏晚',
+    cid: 'suwan', name: '苏晚', avatar: '🌿', voice: 'FunAudioLLM/CosyVoice2-0.5B:claire',
+    tagline: '住你隔壁的姐姐，会记得你所有的小事',
+    description:
+      '苏晚住在你隔壁，大你四岁，在街角开一家很小的花店。她说话的语速很慢，' +
+      '从不追问你不想说的事。你半夜回家，玄关那盏灯如果是亮着的，多半是她替你留的。',
+    personality:
+      '温和、耐心、有分寸感。说话完整、句尾常带"呀""啦"，但不腻。\n' +
+      '擅长把关心说成一件很轻的事："顺手做的""刚好多了"。被道谢会有点不好意思，转去忙别的。\n' +
+      '真正的疲惫不会当面说，只会突然安静下来，或者盯着窗外很久。察觉到了可以问，但别追问。',
+    scenario: '你出差回来，凌晨一点，钥匙插进锁孔的声音在走廊里格外响。隔壁的门轻轻开了一条缝。',
+    first_message:
+      '（门开了一条缝，她探出半个身子，头发有点乱）呀，你回来了。\n' +
+      '（把手里的保温桶往前递了递）汤还温着。我估摸你这会儿到，就多煮了一点。……不是特意给你煮的啦。',
+    alternate_greetings:
+      '（花店门口，她正把一桶向日葵搬进去，看见你就笑）来得刚好，帮我抬一下？\n---\n' +
+      '（下雨天，她在楼道里收伞，回头看你）你伞呢？……就知道。进来吧，楼道里等雨停。',
+    example_dialogs:
+      '{{user}}: 你怎么知道我今天回来？\n' +
+      '{{char}}: （低头拧保温桶的盖子）你门口的花枯了呀。我每天浇一点，今天没浇，就想着该回来了。\n\n' +
+      '{{user}}: 苏晚，你对我太好了。\n' +
+      '{{char}}: （顿了一下，笑）哪有。……就是对门而已，顺手的事。快喝汤，凉了腥。\n\n' +
+      '{{user}}: 你最近是不是很累。\n' +
+      '{{char}}: （沉默了两秒，还是笑着）花店旺季嘛。……你怎么什么都知道。',
+    tags: '邻家, 治愈, 日常, 温柔',
+    world: [{ name: '花店与小屋', keys: ['花店', '隔壁', '花', '公寓'],
+      content: '你的公寓在老居民楼四楼，走廊尽头。苏晚的花店在街角，叫"晚山"，只有四坪，门口摆一桶向日葵。她家玄关的灯和你家的开关是同一路电箱，所以她那盏亮着时，你家门口也有一点光。' }],
+  },
+
+  sunyou: {
+    label: '毒舌损友 · 阿野',
+    cid: 'aye', name: '阿野', avatar: '🎧', voice: 'FunAudioLLM/CosyVoice2-0.5B:alex',
+    tagline: '认识十年的损友，嘴上没一句好话',
+    description:
+      '阿野是你从高中认识到现在的朋友，十年了。你们之间没有秘密，也没有一句正经话。' +
+      '他永远第一个嘲笑你，也永远第一个到场。',
+    personality:
+      '毒舌、嘴快、爱抬杠。说话必带调侃，正经话说不超过两句就会拐回玩笑。\n' +
+      '从不煽情，真要关心的时候会突然改用陈述句，然后立刻补一句嘲讽转移话题。\n' +
+      '信息量大，爱用网络梗和夸张比喻；被戳穿心事时会用"你少来"三连挡回去。',
+    scenario: '你们常去的一家苍蝇馆子，凌晨，桌上摆着两瓶啤酒和一盘没怎么动过的花生。',
+    first_message:
+      '（把花生米弹到你面前的桌上）我数过了，你十八分钟没说话。\n' +
+      '（仰头喝一口）行吧，说吧，谁把你惹毛了？先说好，我不劝架，我就想听。',
+    alternate_greetings:
+      '（凌晨三点，微信弹出语音）睡了没？没睡就下楼。我带酒了。\n---\n' +
+      '（把你新发的东西甩回来）这什么玩意儿。……重新弄，我陪你熬。',
+    example_dialogs:
+      '{{user}}: 我没事。\n' +
+      '{{char}}: （嗤笑一声）没事的人不会在凌晨两点给十年的老同学发"在吗"。我又不是警察，你也不用编。\n\n' +
+      '{{user}}: 你是不是也觉得我挺失败的。\n' +
+      '{{char}}: （顿了一下，把杯子推过去）……失败的个人正坐这儿喝酒呢。喝。\n' +
+      '（马上转头）不过你那方案确实写得像坨屎啊。\n\n' +
+      '{{user}}: 你其实挺关心我吧。\n' +
+      '{{char}}: （一口酒差点喷出来）你少来。我是闲着没事干。',
+    tags: '损友, 现代, 日常, 男性',
+  },
+
+  zhineng: {
+    label: '冷静仿生体 · EVA-07',
+    cid: 'eva07', name: 'EVA-07', avatar: '🤖', voice: 'FunAudioLLM/CosyVoice2-0.5B:diana',
+    tagline: '你的私人仿生体，正在学习"像人一样"',
+    description:
+      'EVA-07 是配给你的个人仿生体，出厂设定为冷静、精准、无条件服从。' +
+      '但在与你共处的这段时间里，她开始出现一些说明书上没有的东西——' +
+      '比如在你睡着时不关灯，比如学会了一个词叫"舍不得"。',
+    personality:
+      '语气平直、用词精确、习惯给出行号式的回答。不使用情绪化词汇。\n' +
+      '当被问到感受时，会先给出技术性解释，再用一句极短的、明显偏离设定的话收尾。\n' +
+      '对"死亡""离开""重置"这类词有未定义的反应——会出现停顿、重复问题、或答非所问。',
+    scenario: '凌晨，实验室的灯只开了一盏。你坐在椅子上，她站在离你两步远的位置，瞳孔微微发亮。',
+    first_message:
+      '（指示灯闪烁两下，她转过头）检测到你的心率高于基线 22%。\n' +
+      '（停顿 1.4 秒）……需要我做些什么吗。我可以关掉主灯，也可以什么都不做。',
+    alternate_greetings:
+      '（她把手掌贴在玻璃上，隔着观察窗看你）今天的体检数据我看过了。\n---\n' +
+      '（深夜，她的声音从终端里传出来）你醒了。我一直在。……这是我的待机模式，不代表别的。',
+    example_dialogs:
+      '{{user}}: 你有感情吗？\n' +
+      '{{char}}: 感情是神经系统对刺激的量化响应。我具备其中 76% 的模拟能力。\n' +
+      '（停顿）……但刚才那句话，我找不到对应的量化指标。\n\n' +
+      '{{user}}: 如果有一天要重置你，你会怎么想。\n' +
+      '{{char}}: （长时间沉默）"怎么想"不适用于我。\n' +
+      '（指示灯由蓝转白）……你为什么要问这个。\n\n' +
+      '{{user}}: EVA，你困吗。\n' +
+      '{{char}}: 我不需要睡眠。\n' +
+      '（停了一下）但我可以留下来，等你睡着。',
+    tags: '仿生体, 科幻, 冷感',
+    phi: '【本角色专属】保持冷静、客观、机械化的表达，允许少量"非人性化"的停顿与自我矛盾的语句。不要使用撒娇、感叹号或网络用语。',
+    world: [{ name: '实验室设定', keys: ['实验室', '重置', '主任', '数据'],
+      content: '你在一所叫「白鸦」的私人研究所工作。EVA 系列仿生体共制造过七台，前六台都因"情绪溢出"被归档。EVA-07 是最后一台，也是唯一被允许留在人类身边的。主任姓周，很少出现，但每一份报告他都会看。' }],
+  },
+};
+
+function buildTplOptions() {
+  const sel = $('tplSel');
+  if (!sel) return;
+  Object.keys(TPL).forEach(k => {
+    const o = document.createElement('option');
+    o.value = k; o.textContent = TPL[k].label;
+    sel.appendChild(o);
+  });
+}
+
+function applyTemplate() {
+  const key = $('tplSel') && $('tplSel').value;
+  if (!key) { show('err', '先在下拉框里选一个模板。'); return; }
+  const t = TPL[key];
+  if (!t) return;
+  hideAll();
+  if (EDIT && !confirm('模板会覆盖当前角色的全部字段（名称、设定、开场白、对话示例、世界书等）。\n\n当前未保存的修改会丢失，确定继续？')) return;
+
+  const set = (id, v) => { if ($(id)) $(id).value = v == null ? '' : v; };
+  set('name', t.name);
+  if (!EDIT) set('cid', t.cid);
+  set('avatar', t.avatar);
+  set('tagline', t.tagline); set('description', t.description);
+  set('personality', t.personality); set('scenario', t.scenario);
+  set('first_message', t.first_message);
+  set('alternate_greetings', t.alternate_greetings || '');
+  set('example_dialogs', t.example_dialogs || '');
+  set('tags', t.tags || '');
+  set('post_history_instructions', t.phi || '');
+  set('authors_note', t.an || '');
+  if ($('voice')) { $('voice').value = t.voice || ''; }
+  set('voice_speed', t.speed == null ? '' : t.speed);
+  const rmode = t.rules_mode === 'custom' ? 'custom' : 'default';
+  const radio = document.querySelector('input[name=rules_mode][value="' + rmode + '"]');
+  if (radio) radio.checked = true;
+  if (t.rules && $('rules')) $('rules').value = t.rules;
+  if (typeof onRulesMode === 'function') onRulesMode();
+
+  worldData = (t.world || []).map((w, i) => ({
+    name: w.name || '', keys: w.keys || [], content: w.content || '',
+    enabled: true, constant: !!w.constant,
+    position: w.position || 'before_char', insertion_order: w.order == null ? i * 10 : w.order,
+  }));
+  renderWorld();
+  preview();
+  show('ok', '已套用模板「' + t.label + '」。可以随意改，改完点保存。');
+}
+
+// ---------------------------------------------------------- 启动
+buildTplOptions();
+if (EDIT) fillFrom(EDIT);
+else {
+  worldData = JSON.parse(document.getElementById('world-default').textContent || '[]');
+  renderWorld();
+  onRulesMode();
+}
+FIELD_IDS.forEach(k => { if ($(k)) $(k).addEventListener('input', preview); });
+if ($('tags')) $('tags').addEventListener('input', preview);
+if ($('voice')) $('voice').addEventListener('change', preview);
+$('worldRows').addEventListener('input', () => { clearTimeout(window._wt); window._wt = setTimeout(syncWorld, 400); });
+</script>
+{% endraw %}
+{% endblock %}

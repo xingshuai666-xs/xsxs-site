@@ -1,0 +1,1097 @@
+{% extends "base.html" %}
+{% block title %}汇金持仓跟踪 · {{ site_title }}{% endblock %}
+
+{% block head_extra %}
+<link rel="stylesheet" href="{{ url_for('static', filename='huijin.css') }}?v={{ build }}">
+{% endblock %}
+
+{% block bodyclass %}hj-page{% endblock %}
+
+{% block body %}
+<div class="hj-newver" id="hjNewVer" hidden>
+  <span>页面有新版本了</span>
+  <button type="button" id="hjReload">刷新看看</button>
+</div>
+
+<div class="hj-head">
+  <div class="hj-head-main">
+    <h1>汇金持仓跟踪<span class="hj-ver" title="这页的版本（部署时间）。对不上说明你看到的是旧页面，刷新一下">{{ build_label }}</span></h1>
+    <p class="hint">
+      23 只汇金系 ETF 的每日总份额，对照 2025-12-31 年报披露的汇金持仓。
+      要看的是「当前总份额还装不装得下它原来的持仓」——装不下，就证明它卖过。
+    </p>
+  </div>
+  <div class="hj-head-side">
+    <div class="hj-stamp">
+      <span class="hj-updated">数据到 <b id="hjUpdated">—</b></span>
+      <span class="hj-fetched" id="hjFetched">—</span>
+    </div>
+    <button type="button" class="hj-btn" id="hjRefresh">立即更新</button>
+  </div>
+</div>
+
+<nav class="sk-subnav">
+  <a href="/stocks">← 股票板块</a>
+  <a href="/stock">增持减持</a>
+  <a href="/macro">政策事件</a>
+</nav>
+
+<section class="hj-cards">
+  <article class="hj-card hj-card-main">
+    <div class="hj-card-label">至少卖出了</div>
+    <div class="hj-card-main-value"><b id="hjGapTotal">—</b><span>亿份</span></div>
+    <div class="hj-card-sub" id="hjGapDate">—</div>
+  </article>
+  <article class="hj-card">
+    <div class="hj-card-label">确定卖过的 ETF</div>
+    <div class="hj-card-main-value"><b id="hjBroken">—</b><span id="hjBrokenTotal">/ 23</span></div>
+    <div class="hj-card-sub">总份额装不下原持仓</div>
+  </article>
+  <article class="hj-card">
+    <div class="hj-card-label">缺口最大的一天</div>
+    <div class="hj-card-main-value"><b id="hjGapPeak">—</b><span>亿份</span></div>
+    <div class="hj-card-sub" id="hjGapPeakDate">—</div>
+  </article>
+  <article class="hj-card">
+    <div class="hj-card-label">锚定持仓合计</div>
+    <div class="hj-card-main-value"><b id="hjHTotal">—</b><span>亿份</span></div>
+    <div class="hj-card-sub" id="hjAnchor">2025-12-31 年报</div>
+  </article>
+</section>
+
+<section class="hj-chart-box">
+  <div class="hj-tools">
+    <div class="hj-seg" id="hjView" role="group" aria-label="视图">
+      <button type="button" data-view="all" class="on">全部合计</button>
+      <button type="button" data-view="one">单只 ETF</button>
+      <button type="button" data-view="flow">净流入</button>
+    </div>
+    <select id="hjEtf" class="hj-select" aria-label="选 ETF" disabled>
+      <option value="">全部合计</option>
+    </select>
+    <div class="hj-seg hj-seg-days" id="hjDays" role="group" aria-label="时间范围">
+      <button type="button" data-days="30">30 天</button>
+      <button type="button" data-days="90" class="on">90 天</button>
+      <button type="button" data-days="180">半年</button>
+      <button type="button" data-days="99999">全部</button>
+    </div>
+  </div>
+
+  <div class="hj-chart-wrap" id="hjChartWrap">
+    <svg id="hjChart" viewBox="0 0 640 300" role="img"
+         aria-label="每日份额与锚定持仓的折线图"></svg>
+    <div class="hj-chart-empty" id="hjEmpty" hidden>这段时间没有数据</div>
+  </div>
+
+  <div class="hj-legend">
+    <span><i class="hj-dot hj-dot-line" id="hjLegendDot"></i><b id="hjLegendName">全部合计</b></span>
+    <span id="hjLegendH"><i class="hj-dot hj-dot-h"></i>锚定持仓 H = <b id="hjLegendHVal">—</b> 亿份</span>
+    <span id="hjLegendGap"><i class="hj-dot hj-dot-gap"></i>缺口（装不下的部分）</span>
+    <span id="hjLegendBars" hidden><i class="hj-dot hj-dot-in"></i>每日净申购（亿元，左轴；绿 = 净赎回）</span>
+    <span id="hjLegendCum" hidden><i class="hj-dot hj-dot-cum"></i>累计净流入（亿元，右轴）</span>
+    <span id="hjZoomNote" hidden><i class="hj-dot hj-dot-zoom"></i>纵轴未从 0 起</span>
+  </div>
+
+  <p class="hj-flow-sum" id="hjFlowSum" hidden></p>
+
+  <p class="hj-partial" id="hjPartial" hidden></p>
+
+  <div class="hj-read">
+    <p class="hj-read-lead">
+      这张图只回答一件事：<b>2025-12-31 年报之后，汇金卖了没有、至少卖了多少。</b>
+      它不画涨跌，也不告诉你汇金还剩多少、成本多少。
+    </p>
+
+    <div class="hj-read-sec">
+      <p class="hj-read-h"><span class="hj-read-tag">全部合计</span>看市场整体在赎回还是在申购</p>
+      <ul>
+        <li>每个点是 23 只 ETF <b>各自的缺口相加</b>（每只算「锚定持仓 − 当日份额」，装得下就算 0），
+          不是汇金还剩多少。</li>
+        <li><b>线往上</b>：有 ETF 的份额在缩水，有人在赎回。是谁在卖，图里看不出来，
+          别直接当成汇金。</li>
+        <li><b>线往下</b>：份额涨回来了。<b>这不等于汇金在买</b>——外部资金申购回来，缺口一样会缩小，
+          看到数字变小，先看份额有没有涨。</li>
+        <li><b>峰值那天不是买得最多</b>，是外部持仓被挤得最薄的一天。</li>
+        <li>纵轴是亿份，不是钱。图例出现「纵轴未从 0 起」时，别拿线的陡峭程度比幅度。</li>
+      </ul>
+    </div>
+
+    <div class="hj-read-sec">
+      <p class="hj-read-h"><span class="hj-read-tag">单只 ETF</span>看这一只有没有硬证据</p>
+      <ul>
+        <li>灰虚线是汇金在年报里持有的份额 <b>H</b>，蓝线是这只 ETF 每天的总份额，两者口径都是场内总份额。</li>
+        <li><b>蓝线在虚线之上</b>：份额够装，证明不了汇金卖过，也证明不了没卖。</li>
+        <li><b>蓝线跌破虚线</b>：装不下了，汇金至少卖了<b>两者之差</b>（H − 当日份额）。
+          浅红区域就是这一段，起点那个红点是第一次跌破。</li>
+        <li>例：510300 的 H 是 735 亿份，份额一度只剩 466 亿份——735 塞不进 466，所以至少卖了 269 亿份。</li>
+      </ul>
+    </div>
+
+    <div class="hj-read-sec">
+      <p class="hj-read-h"><span class="hj-read-tag">净流入</span>看这段时间一共进了多少钱</p>
+      <ul>
+        <li>柱子是<b>当天 23 只合计净申购的钱</b>（亿元，左轴），红色净申购、绿色净赎回；
+          折线是<b>累计值</b>（右轴），读的是「到目前为止一共进了多少」。</li>
+        <li>为什么单开一张图：<b>缺口只累加正数</b>。某只 ETF 的缺口归零之后，外部再怎么申购它，
+          缺口都不动了（钝化）——所以缺口跌的幅度会小于真实流入，读「一共进了多少钱」得看这张图。</li>
+        <li>金额 = 份额变化 × 当日净值，申购按当日净值成交，所以是<b>折算值</b>，不是精确成交额。</li>
+        <li>这张图说的是<b>整个市场</b>在这 23 只上的进出，<b>不是汇金在买</b>——汇金只是其中一部分，
+          图里分不出是谁。</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<details class="hj-formula" id="hjFormula">
+  <summary>
+    <span class="hj-formula-title">这个数是怎么算出来的</span>
+    <span class="hj-formula-hint">公式、三条前提、一处常见算错</span>
+  </summary>
+  <div class="hj-formula-body">
+    <div class="hj-formula-block">
+      <h3>锚点（2025-12-31 年报，一年只更新两次）</h3>
+      <ul>
+        <li><code>H</code> ＝ 中央汇金投资 ＋ 中央汇金资产管理 <b>合计持有份额</b>（亿份）</li>
+        <li><code>S₀</code> ＝ 锚点日该 ETF 的交易所总份额（亿份）</li>
+        <li><code>R₀</code> ＝ H / S₀，仅作参考</li>
+      </ul>
+    </div>
+
+    <div class="hj-formula-block">
+      <h3>每天（页面上的每个数）</h3>
+      <ul>
+        <li><code>S_t</code> ＝ 当日交易所总份额</li>
+        <li><code>ΔS</code> ＝ S_t − S_(t−1)　→ 表格里的「日变化」</li>
+        <li><code>缺口 G_t</code> ＝ <b>H − S_t</b></li>
+        <li><code>占基准</code> ＝ S_t / S₀</li>
+      </ul>
+      <p class="hj-formula-key">
+        当 <b>G_t &gt; 0</b>：市场上全部份额都给汇金也不够装它的 H，
+        而外部持仓不能是负数 —— 所以它在锚点日之后<b>至少卖出了 G_t 亿份</b>。这是整套逻辑里唯一严格成立的结论。
+      </p>
+      <p class="hj-formula-key hj-formula-key-soft">
+        当 <b>G_t ≤ 0</b>：只能说明「假设还没被推翻」，不能说明它没卖。此时占比可以参考
+        <code>p̂ = H / S_t</code>，但它只是单点估计，不是区间。
+      </p>
+    </div>
+
+    <div class="hj-formula-block">
+      <h3>三条前提（读数字之前先认这三条）</h3>
+      <ol>
+        <li><b>H 只在锚点日成立。</b>锚点之后汇金可以买也可以卖，H 是参照物，不是事实。</li>
+        <li><b>缺口只是卖出量的下界。</b>外部资金同时在赎回时，它实际卖得比缺口更多。</li>
+        <li><b>H 偏小。</b>年报只披露前十名持有人，未进前十的期次没有补 0，所以缺口整体偏保守。</li>
+      </ol>
+    </div>
+
+    <div class="hj-formula-block hj-formula-warn">
+      <h3>一处常见算错</h3>
+      <p>
+        网上流传的算法是：<code>B = S/S₀</code>，区间取 <code>B−X ~ B</code>（X = 1−R₀）。
+        这组数算的是「<b>占锚点日总份额</b>的比例」，不是「占当日份额的比例」——
+        两者差一个 B 倍。换成当日分母要除以 B，上限就恒等于 100%，等于没给上限；
+        下限则隐含「外部持仓一股不增」，外部一进场就失效。
+        所以这里不做区间，只做缺口。
+      </p>
+    </div>
+  </div>
+</details>
+
+<section class="hj-ai" id="hjAi" hidden>
+  <div class="hj-ai-head">
+    <h2>AI 每日观察</h2>
+    <select id="hjAiPick" class="hj-select" aria-label="选择日期"></select>
+  </div>
+  <p class="hj-ai-meta" id="hjAiMeta"></p>
+  <div class="hj-ai-body" id="hjAiBody"></div>
+  <p class="hj-ai-note">
+    每天 <b>08:40</b> 自动生成一条（拿当天份额跟前一交易日比）。<b>页面不提供手动生成</b> ——
+    一天只要一条，没必要为了点一下去烧一次模型额度。
+    内容只复述当天份额事实：不预测涨跌、不构成投资建议。
+  </p>
+</section>
+
+<section class="hj-table-box">
+  <div class="hj-tools">
+    <select id="hjCode" class="hj-select" aria-label="筛选 ETF">
+      <option value="all">全部 ETF</option>
+    </select>
+    <select id="hjTableDays" class="hj-select" aria-label="时间范围">
+      <option value="30">最近 30 天</option>
+      <option value="90" selected>最近 90 天</option>
+      <option value="180">最近半年</option>
+      <option value="99999">全部（2025-12-31 起）</option>
+    </select>
+    <select id="hjSort" class="hj-select" aria-label="排序方式">
+      <option value="amount" selected>按持仓金额</option>
+      <option value="gap">按缺口</option>
+      <option value="S">按总份额</option>
+    </select>
+    <span class="hj-count" id="hjCount"></span>
+  </div>
+
+  <p class="hj-swipe">表格可以左右滑动看完整 →</p>
+
+  <div class="hj-table-wrap">
+    <table class="hj-table">
+      <thead>
+        <tr>
+          <th>日期</th>
+          <th>ETF</th>
+          <th class="num">总份额</th>
+          <th class="num">日变化</th>
+          <th class="num" title="日变化 ÷（2025-12-31 总份额 × 0.1%），用于跨 ETF 比动作强度">倍量</th>
+          <th class="num">占基准</th>
+          <th class="num">缺口</th>
+          <th class="num" title="汇金年报持仓量 × 当日净值（亿元）">持仓金额</th>
+          <th class="num">状态</th>
+        </tr>
+      </thead>
+      <tbody id="hjBody"></tbody>
+    </table>
+    <div class="hj-state" id="hjState">正在加载…</div>
+  </div>
+
+  <p class="hj-units">
+    缺口单位：亿份　·　持仓金额单位：亿元（年报持仓量 × 当日净值）
+  </p>
+  <p class="hj-units">
+    <b>倍量</b> ＝ 日变化 ÷（2025-12-31 总份额 × 0.1%），1 倍量就是基准的千分之一。
+    用来跨 ETF 比动作强度——金额大不等于动作大。
+  </p>
+
+  <div class="hj-more">
+    <button type="button" class="hj-btn hj-btn-wide" id="hjMore" hidden>加载更多</button>
+  </div>
+</section>
+
+<p class="hj-note">
+  份额单位：亿份，金额单位：亿元。每日份额与净值来自东方财富基金筛选器
+  （DEC_TOTALSHARE / DEC_NAV），锚定持仓来自各基金年报「期末上市基金前十名持有人」，
+  口径都是交易所场内总份额。
+  <b>持仓金额</b> ＝ 年报持仓量 × 当日净值，读作「年报那批份额按今天的净值值多少」，
+  不是汇金此刻的实际市值——它中间卖过多少，这张表算不出来。
+  缺口是<b>用公开数推出来的下界</b>，不等于汇金实际的成交记录；本页不构成任何投资建议。
+</p>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  "use strict";
+
+  var LIMIT = 60;
+  var state = {
+    view: "all",
+    code: "",
+    days: 90,
+    series: null,
+    rows: [],
+    offset: 0,
+    matched: 0,
+    hasMore: false,
+    loading: false,
+    tableDays: 90,
+    tableCode: "all",
+    sort: "amount"
+  };
+
+  var $ = function (id) { return document.getElementById(id); };
+  var body = $("hjBody");
+  var stateEl = $("hjState");
+  var moreBtn = $("hjMore");
+
+  function esc(s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function num(v, digits) {
+    if (v == null) return "—";
+    return Number(v).toFixed(digits == null ? 1 : digits);
+  }
+
+  function signed(v, digits) {
+    if (v == null) return "—";
+    var n = Number(v).toFixed(digits == null ? 2 : digits);
+    return (v > 0 ? "+" : "") + n;
+  }
+
+  function md(day) {
+    return day ? day.slice(5) : "—";
+  }
+
+  /* 首尾跨年时，左边那个日期要带上年份，不然「12-31 → 11-05」看着像倒着走 */
+  function sideLabel(first, last) {
+    if (!first) return "—";
+    if (last && first.slice(0, 4) !== last.slice(0, 4)) return first.slice(2);
+    return md(first);
+  }
+
+  function shortName(name) {
+    return String(name || "").replace(/ETF$/, "").replace(/^(.{14}).+$/, "$1…");
+  }
+
+  /* ---------------- 折线图 ---------------- */
+
+  function drawChart() {
+    var s = state.series;
+    if (s && s.view === "flow") { drawFlow(); return; }
+
+    var wrap = $("hjChartWrap");
+    var svg = $("hjChart");
+
+    if (!s || !s.labels || s.labels.length < 2) {
+      $("hjEmpty").hidden = false;
+      svg.innerHTML = "";
+      return;
+    }
+    $("hjEmpty").hidden = true;
+
+    var W = Math.max(300, wrap.clientWidth || 640);
+    var H = W < 560 ? 230 : 300;
+    var padL = 46, padR = 14, padT = 18, padB = 26;
+    var iw = W - padL - padR, ih = H - padT - padB;
+    var labels = s.labels, pts = s.points, n = pts.length;
+
+    var vals = pts.slice();
+    if (s.H != null) vals.push(s.H);
+    var rawLo = Math.min.apply(null, vals);
+    var hi = Math.max.apply(null, vals);
+    if (s.view === "all") rawLo = Math.max(0, rawLo);   /* 缺口不可能为负 */
+    var span = (hi - rawLo) || 1;
+    /* 合计视图：缺口从 2025-12-31 的 0 一路抬起来，那才是它该有的样子；
+       但窗口切到 90 天时起点就已经在 1600 亿份，再强行从 0 起会把曲线压成一条直线，
+       什么也看不出。所以「离 0 够近就从 0 起，离得远就贴着数据放大」，
+       放大时在左上角标一句「纵轴未从 0 起」，别让人误判幅度。 */
+    var zoomed = false;
+    var y0;
+    if (s.view === "all") {
+      if (rawLo <= hi * 0.12) {
+        y0 = 0;
+      } else {
+        y0 = rawLo - span * 0.18;
+        zoomed = true;
+      }
+    } else {
+      y0 = rawLo - span * 0.1;
+    }
+    var y1 = hi + span * 0.1;
+    if (y1 <= y0) y1 = y0 + 1;
+
+    function X(i) { return padL + (n > 1 ? iw * i / (n - 1) : iw / 2); }
+    function Y(v) { return padT + ih * (1 - (v - y0) / (y1 - y0)); }
+
+    var out = [];
+
+    var k, v, y;
+    for (k = 0; k <= 4; k++) {
+      v = y0 + (y1 - y0) * k / 4;
+      y = Y(v);
+      out.push('<line x1="' + padL + '" y1="' + y.toFixed(1) + '" x2="' + (padL + iw) +
+               '" y2="' + y.toFixed(1) + '" stroke="#e7e8ec" stroke-width="1"/>');
+      out.push('<text x="' + (padL - 8) + '" y="' + (y + 4).toFixed(1) +
+               '" text-anchor="end" font-size="11" fill="#8a8f98">' + Math.round(v) + "</text>");
+    }
+
+    if (s.view === "one" && s.H != null) {
+      var runs = [], cur = null, i;
+      for (i = 0; i < n; i++) {
+        if (pts[i] < s.H) {
+          if (!cur) { cur = [i, i]; runs.push(cur); } else { cur[1] = i; }
+        } else { cur = null; }
+      }
+      var r;
+      for (r = 0; r < runs.length; r++) {
+        if (runs[r][1] === runs[r][0]) continue;
+        var d = "M " + X(runs[r][0]).toFixed(1) + " " + Y(s.H).toFixed(1);
+        for (i = runs[r][0]; i <= runs[r][1]; i++) {
+          d += " L " + X(i).toFixed(1) + " " + Y(pts[i]).toFixed(1);
+        }
+        d += " L " + X(runs[r][1]).toFixed(1) + " " + Y(s.H).toFixed(1) + " Z";
+        out.push('<path d="' + d + '" fill="#FCEBEB" stroke="none"/>');
+      }
+    }
+
+    var poly = [];
+    for (k = 0; k < n; k++) poly.push(X(k).toFixed(1) + "," + Y(pts[k]).toFixed(1));
+    out.push('<polyline points="' + poly.join(" ") +
+             '" fill="none" stroke="#185FA5" stroke-width="2" stroke-linejoin="round"/>');
+
+    if (s.H != null) {
+      var yh = Y(s.H);
+      out.push('<line x1="' + padL + '" y1="' + yh.toFixed(1) + '" x2="' + (padL + iw) +
+               '" y2="' + yh.toFixed(1) + '" stroke="#8a8f98" stroke-width="1.5" stroke-dasharray="6 4"/>');
+      out.push('<text x="' + (padL + 4) + '" y="' + (yh - 6).toFixed(1) +
+               '" font-size="11" fill="#5F5E5A">H = ' + num(s.H) + "</text>");
+    }
+
+    if (s.view === "one" && s.H != null) {
+      for (k = 1; k < n; k++) {
+        if (pts[k - 1] >= s.H && pts[k] < s.H) {
+          out.push('<circle cx="' + X(k).toFixed(1) + '" cy="' + Y(pts[k]).toFixed(1) +
+                   '" r="4" fill="#E24B4A"/>');
+          var lx = X(k) + 8, ly = Y(pts[k]) + 16;
+          if (lx > padL + iw - 96) lx = X(k) - 8 - 88;
+          out.push('<text x="' + lx.toFixed(1) + '" y="' + ly.toFixed(1) +
+                   '" font-size="11" fill="#A32D2D">缺口始于 ' + md(labels[k]) + "</text>");
+          break;
+        }
+      }
+    }
+
+    if (s.view === "all") {
+      var bi = 0;
+      for (k = 1; k < n; k++) if (pts[k] > pts[bi]) bi = k;
+      if (pts[bi] > 0) {
+        out.push('<circle cx="' + X(bi).toFixed(1) + '" cy="' + Y(pts[bi]).toFixed(1) +
+                 '" r="4" fill="#185FA5"/>');
+        var px = X(bi) + 8;
+        if (px > padL + iw - 90) px = X(bi) - 8 - 80;
+        out.push('<text x="' + px.toFixed(1) + '" y="' + (Y(pts[bi]) - 8).toFixed(1) +
+                 '" font-size="11" fill="#185FA5">峰值 ' + num(pts[bi]) + "</text>");
+      }
+    }
+
+    out.push('<text x="' + padL + '" y="' + (H - 6) + '" font-size="11" fill="#8a8f98">' +
+             sideLabel(labels[0], labels[n - 1]) + "</text>");
+    out.push('<text x="' + (padL + iw).toFixed(1) + '" y="' + (H - 6) +
+             '" font-size="11" fill="#8a8f98" text-anchor="end">' + md(labels[n - 1]) + "</text>");
+    if (n > 6) {
+      var mi = Math.floor((n - 1) / 2);
+      out.push('<text x="' + X(mi).toFixed(1) + '" y="' + (H - 6) +
+               '" font-size="11" fill="#8a8f98" text-anchor="middle">' + md(labels[mi]) + "</text>");
+    }
+
+    if (zoomed) {
+      /* 放在图例里而不是图里：窄屏时图内的左上角会被峰值标注撞上 */
+      var zn = $("hjZoomNote");
+      if (zn) zn.hidden = false;
+    } else {
+      var zn2 = $("hjZoomNote");
+      if (zn2) zn2.hidden = true;
+    }
+
+    out.push('<g id="hjHoverG" style="display:none">' +
+             '<line id="hjHoverLine" y1="' + padT + '" y2="' + (padT + ih) +
+             '" stroke="#c9ccd2" stroke-width="1" stroke-dasharray="3 3"/>' +
+             '<circle id="hjHoverDot" r="3.5" fill="#185FA5"/>' +
+             '<text id="hjHoverText" font-size="11" fill="#2C2C2A"></text></g>');
+
+    svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+    svg.setAttribute("height", H);
+    svg.innerHTML = out.join("");
+
+    svg._geom = { padL: padL, iw: iw, n: n, W: W, pt: padT, ih: ih, y0: y0, y1: y1 };
+    bindHover(svg);
+  }
+
+  /* 净流入：柱子 = 当天净申购的钱，线 = 累计。两根轴，左轴给柱子、右轴给累计。
+     为什么不跟缺口画在一张图上：量纲不同（亿份 vs 亿元），硬叠两个轴只会让人看错。 */
+  function drawFlow() {
+    var wrap = $("hjChartWrap");
+    var svg = $("hjChart");
+    var s = state.series;
+
+    if (!s || !s.labels || s.labels.length < 2) {
+      $("hjEmpty").hidden = false;
+      $("hjEmpty").textContent = "这段时间没有数据";
+      svg.innerHTML = "";
+      $("hjZoomNote").hidden = true;
+      return;
+    }
+    $("hjEmpty").hidden = true;
+    $("hjZoomNote").hidden = true;
+
+    var W = Math.max(300, wrap.clientWidth || 640);
+    var H = W < 560 ? 240 : 300;
+    var padL = 46, padR = 50, padT = 18, padB = 26;
+    var iw = W - padL - padR, ih = H - padT - padB;
+    var labels = s.labels, net = s.net, cum = s.cum, n = net.length;
+
+    var maxAbs = 0, i;
+    for (i = 0; i < n; i++) maxAbs = Math.max(maxAbs, Math.abs(net[i]));
+    maxAbs = (maxAbs || 1) * 1.12;
+    var y0 = -maxAbs, y1 = maxAbs;
+
+    var cumHi = Math.max.apply(null, cum), cumLo = Math.min.apply(null, cum);
+    var cspan = (cumHi - cumLo) || Math.abs(cumHi) || 1;
+    var c0 = Math.min(0, cumLo) - cspan * 0.06;
+    var c1 = cumHi + cspan * 0.1;
+    if (c1 <= c0) c1 = c0 + 1;
+
+    function X(i) { return padL + iw * (i + 0.5) / n; }
+    function YB(v) { return padT + ih * (1 - (v - y0) / (y1 - y0)); }
+    function YC(v) { return padT + ih * (1 - (v - c0) / (c1 - c0)); }
+
+    var out = [], k, v, y;
+    for (k = 0; k <= 4; k++) {
+      v = y0 + (y1 - y0) * k / 4;
+      y = YB(v);
+      out.push('<line x1="' + padL + '" y1="' + y.toFixed(1) + '" x2="' + (padL + iw) +
+               '" y2="' + y.toFixed(1) + '" stroke="#eef0f3" stroke-width="1"/>');
+      out.push('<text x="' + (padL - 8) + '" y="' + (y + 4).toFixed(1) +
+               '" text-anchor="end" font-size="11" fill="#8a8f98">' + Math.round(v) + "</text>");
+    }
+
+    var bw = Math.max(2, iw / n * 0.62);
+    var yz = YB(0);
+    for (i = 0; i < n; i++) {
+      var up = net[i] >= 0;
+      var yb = YB(net[i]);
+      var top = Math.min(yb, yz), hgt = Math.max(1, Math.abs(yb - yz));
+      out.push('<rect x="' + (X(i) - bw / 2).toFixed(1) + '" y="' + top.toFixed(1) +
+               '" width="' + bw.toFixed(1) + '" height="' + hgt.toFixed(1) +
+               '" fill="' + (up ? "#E24B4A" : "#1D9E75") + '" />');
+    }
+    out.push('<line x1="' + padL + '" y1="' + yz.toFixed(1) + '" x2="' + (padL + iw) +
+             '" y2="' + yz.toFixed(1) + '" stroke="#c9ccd2" stroke-width="1"/>');
+
+    var poly = [];
+    for (i = 0; i < n; i++) poly.push(X(i).toFixed(1) + "," + YC(cum[i]).toFixed(1));
+    out.push('<polyline points="' + poly.join(" ") +
+             '" fill="none" stroke="#854F0B" stroke-width="2" stroke-linejoin="round"/>');
+    out.push('<circle cx="' + X(n - 1).toFixed(1) + '" cy="' + YC(cum[n - 1]).toFixed(1) +
+             '" r="3.5" fill="#854F0B"/>');
+
+    for (k = 0; k <= 2; k++) {
+      v = c0 + (c1 - c0) * k / 2;
+      out.push('<text x="' + (padL + iw + 6) + '" y="' + (YC(v) + 4).toFixed(1) +
+               '" font-size="11" fill="#854F0B">' + Math.round(v) + "</text>");
+    }
+
+    out.push('<text x="' + padL + '" y="' + (H - 6) + '" font-size="11" fill="#8a8f98">' +
+             sideLabel(labels[0], labels[n - 1]) + "</text>");
+    out.push('<text x="' + (padL + iw).toFixed(1) + '" y="' + (H - 6) +
+             '" font-size="11" fill="#8a8f98" text-anchor="end">' + md(labels[n - 1]) + "</text>");
+    if (n > 6) {
+      var mi = Math.floor((n - 1) / 2);
+      out.push('<text x="' + X(mi).toFixed(1) + '" y="' + (H - 6) +
+               '" font-size="11" fill="#8a8f98" text-anchor="middle">' + md(labels[mi]) + "</text>");
+    }
+
+    out.push('<g id="hjHoverG" style="display:none">' +
+             '<line id="hjHoverLine" y1="' + padT + '" y2="' + (padT + ih) +
+             '" stroke="#c9ccd2" stroke-width="1" stroke-dasharray="3 3"/>' +
+             '<circle id="hjHoverDot" r="3.5" fill="#854F0B"/>' +
+             '<text id="hjHoverText" font-size="11" fill="#2C2C2A"></text></g>');
+
+    svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+    svg.setAttribute("height", H);
+    svg.setAttribute("aria-label",
+      "柱状加折线图：最近 " + n + " 个交易日每日净申购与累计净流入，累计 " +
+      Math.round(cum[n - 1]) + " 亿元");
+    svg.innerHTML = out.join("");
+
+    svg._geom = { padL: padL, iw: iw, n: n, W: W, pt: padT, ih: ih,
+                  y0: y0, y1: y1, c0: c0, c1: c1, mode: "flow" };
+    bindHover(svg);
+  }
+
+  function bindHover(svg) {
+    if (svg._bound) return;
+    svg._bound = true;
+
+    function move(clientX) {
+      var g = svg._geom;
+      if (!g || !state.series) return;
+      var s = state.series;
+      var rect = svg.getBoundingClientRect();
+      var x = clientX - rect.left;
+      var i = Math.round((x - g.padL) / (g.iw || 1) * (g.n - 1));
+      if (i < 0) i = 0;
+      if (i > g.n - 1) i = g.n - 1;
+      var node = document.getElementById("hjHoverG");
+      if (!node) return;
+      node.style.display = "";
+      var gx, gy, txt;
+      if (g.mode === "flow") {
+        gx = g.padL + g.iw * (i + 0.5) / g.n;
+        gy = g.pt + g.ih * (1 - (s.cum[i] - g.c0) / (g.c1 - g.c0 || 1));
+        txt = s.labels[i] + "　净流入 " + signed(s.net[i], 0) + " 亿　累计 " +
+              signed(s.cum[i], 0) + " 亿";
+        document.getElementById("hjHoverDot").setAttribute("fill", "#854F0B");
+      } else {
+        gx = g.padL + g.iw * i / (g.n - 1);
+        gy = g.pt + g.ih * (1 - (s.points[i] - g.y0) / (g.y1 - g.y0 || 1));
+        txt = s.labels[i] + "　" + num(s.points[i]) + " 亿份";
+        document.getElementById("hjHoverDot").setAttribute("fill", "#185FA5");
+      }
+      document.getElementById("hjHoverLine").setAttribute("x1", gx);
+      document.getElementById("hjHoverLine").setAttribute("x2", gx);
+      document.getElementById("hjHoverDot").setAttribute("cx", gx);
+      document.getElementById("hjHoverDot").setAttribute("cy", gy);
+      var t = document.getElementById("hjHoverText");
+      t.textContent = txt;
+      var anchorRight = gx > g.W / 2;
+      t.setAttribute("text-anchor", anchorRight ? "end" : "start");
+      t.setAttribute("x", anchorRight ? gx - 8 : gx + 8);
+      t.setAttribute("y", g.pt + 12);
+    }
+
+    svg.addEventListener("mousemove", function (ev) { move(ev.clientX); });
+    svg.addEventListener("mouseleave", function () {
+      var node = document.getElementById("hjHoverG");
+      if (node) node.style.display = "none";
+    });
+    svg.addEventListener("touchstart", function (ev) {
+      if (ev.touches && ev.touches[0]) move(ev.touches[0].clientX);
+    }, { passive: true });
+    svg.addEventListener("touchmove", function (ev) {
+      if (ev.touches && ev.touches[0]) move(ev.touches[0].clientX);
+    }, { passive: true });
+  }
+
+  /* ---------------- 数据 ---------------- */
+
+  function qs(obj) {
+    var parts = [];
+    for (var k in obj) {
+      if (Object.prototype.hasOwnProperty.call(obj, k)) {
+        parts.push(encodeURIComponent(k) + "=" + encodeURIComponent(obj[k]));
+      }
+    }
+    return parts.join("&");
+  }
+
+  function paintCards(c, incomplete) {
+    if (!c || c.gap_total == null) {
+      $("hjGapTotal").textContent = "—";
+      $("hjGapDate").textContent = "数据不全，暂时算不了";
+      return;
+    }
+    $("hjGapTotal").textContent = num(c.gap_total);
+    $("hjGapDate").textContent = c.gap_date ? c.gap_date + " 收盘" : "";
+    $("hjBroken").textContent = c.broken;
+    $("hjBrokenTotal").textContent = "/ " + c.etf_total;
+    $("hjGapPeak").textContent = num(c.gap_peak);
+    $("hjGapPeakDate").textContent = c.gap_peak_date || "—";
+    $("hjHTotal").textContent = num(c.h_total);
+    $("hjAnchor").textContent = (c.anchor || "") + " 年报";
+
+    /* 缺数据的日子已经在后端跳过了，这里把话说明白，别让人以为那天没变化 */
+    var tip = $("hjPartial");
+    if (incomplete && incomplete.length) {
+      tip.hidden = false;
+      tip.textContent = "有 " + incomplete.length + " 天的数据没抓全（" +
+        incomplete.slice(-3).join("、") + "），合计缺口已跳过这些天，不在图上。";
+    } else {
+      tip.hidden = true;
+    }
+  }
+
+  function paintLegend(s) {
+    if (!s) return;
+    var flow = s.view === "flow";
+    $("hjLegendName").textContent = flow
+      ? (s.name || "全部合计净流入")
+      : (s.view === "one"
+        ? (s.code + " " + shortName(s.name))
+        : (s.name || "全部合计"));
+    $("hjLegendBars").hidden = !flow;
+    $("hjLegendCum").hidden = !flow;
+    /* 净流入那条线是琥珀色，图例小方块要跟着换，不然颜色对不上 */
+    $("hjLegendDot").style.background = flow ? "#854F0B" : "";
+    var hasH = !flow && s.H != null;
+    $("hjLegendH").style.display = hasH ? "" : "none";
+    $("hjLegendGap").style.display = hasH ? "" : "none";
+    $("hjLegendHVal").textContent = hasH ? num(s.H) : "—";
+    paintFlowSum(s);
+  }
+
+  /* 这张图的一句话结论直接写出来 —— 图有 60 根柱子，「一共进了多少」不应该靠目测 */
+  function paintFlowSum(s) {
+    var el = $("hjFlowSum");
+    if (!s || s.view !== "flow" || !s.days_n) { el.hidden = true; return; }
+    el.hidden = false;
+    var outDays = s.days_n - s.pos_days;
+    el.innerHTML = "最近 <b>" + s.days_n + "</b> 个交易日：累计净申购 <b>" +
+      signed(s.total_money, 0) + " 亿元</b>（" + signed(s.total_shares) + " 亿份），其中 <b>" +
+      s.pos_days + "</b> 天净流入" +
+      (outDays > 0 ? "、" + outDays + " 天净流出" : "") +
+      "。金额按当日净值折算，是近似值。";
+  }
+
+  function loadChart() {
+    var q = { view: state.view, days: state.days };
+    if (state.view === "one" && state.code) q.code = state.code;
+    fetch("/api/huijin?" + qs(q), { headers: { "Accept": "application/json" } })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (!d.ok) throw new Error(d.error || "读取失败");
+        state.series = d.series;
+        paintCards(d.cards, d.incomplete_dates);
+        paintLegend(d.series);
+        paintUpdated(d.updated_at, d.share_date || d.date_to, d.share_lag);
+        fillEtfSelect(d.etfs);
+        drawChart();
+      })
+      .catch(function (err) {
+        $("hjEmpty").hidden = false;
+        $("hjEmpty").textContent = "加载失败：" + err.message;
+      });
+  }
+
+  // 两个时间是两件事：数据属于哪一天（share_date / date_to），和什么时候去抓的。
+  // 东财夜间流水线没更新时，抓取时间很新、数据却停在前一天 —— 只写「更新于」
+  // 会让人以为今天的数已经在了。
+  function paintUpdated(at, shareDate, lag) {
+    if (shareDate) {
+      $("hjUpdated").textContent = shareDate.slice(5).replace("-", "/");
+    }
+    if (at) {
+      var text = at.slice(5, 16) + " 抓取";
+      if (lag != null && lag > 5) text += "，已 " + lag + " 天没往前走了";
+      $("hjFetched").textContent = text;
+    }
+  }
+
+  var etfFilled = false;
+  function fillEtfSelect(pack) {
+    if (!pack || !pack.items) return;
+    var sel = $("hjEtf");
+    if (etfFilled) {
+      sel.value = state.view === "one" ? state.code : "";
+      return;
+    }
+    etfFilled = true;
+    var html = ['<option value="">全部合计</option>'];
+    pack.items.forEach(function (it) {
+      html.push('<option value="' + esc(it.code) + '">' + esc(it.code) + "　" +
+                esc(shortName(it.name)) +
+                (it.status === "broken" ? "（确定卖过）" : "") + "</option>");
+    });
+    sel.innerHTML = html.join("");
+    if (state.view === "one" && state.code) sel.value = state.code;
+
+    var codeSel = $("hjCode");
+    var html2 = ['<option value="all">全部 ETF</option>'];
+    pack.items.forEach(function (it) {
+      html2.push('<option value="' + esc(it.code) + '">' + esc(it.code) + "　" +
+                 esc(shortName(it.name)) + "</option>");
+    });
+    codeSel.innerHTML = html2.join("");
+    codeSel.value = state.tableCode;
+  }
+
+  function loadTable(reset) {
+    if (state.loading) return;
+    state.loading = true;
+    if (reset) {
+      state.rows = [];
+      state.offset = 0;
+      body.innerHTML = "";
+      stateEl.textContent = "正在加载…";
+    }
+    var q = {
+      code: state.tableCode,
+      days: state.tableDays,
+      offset: state.offset,
+      limit: LIMIT,
+      sort: state.sort
+    };
+    fetch("/api/huijin/shares?" + qs(q), { headers: { "Accept": "application/json" } })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (!d.ok) throw new Error(d.error || "读取失败");
+        state.rows = state.rows.concat(d.rows || []);
+        state.matched = d.matched;
+        state.hasMore = d.has_more;
+        state.offset = state.rows.length;
+        renderRows(d.rows || []);
+        paintCount();
+      })
+      .catch(function (err) {
+        stateEl.textContent = "加载失败：" + err.message;
+      })
+      .then(function () {
+        state.loading = false;
+        moreBtn.hidden = !state.hasMore;
+        if (state.rows.length) stateEl.hidden = true;
+      });
+  }
+
+  function paintCount() {
+    var tip = state.matched + " 条记录";
+    if (state.matched > state.rows.length) {
+      tip = "已显示 " + state.rows.length + " / " + state.matched + " 条";
+    }
+    $("hjCount").textContent = tip;
+  }
+
+  function renderRows(rows) {
+    var html = [];
+    rows.forEach(function (r) {
+      var cls = r.delta == null ? "" : (r.delta > 0 ? "hj-up" : (r.delta < 0 ? "hj-down" : ""));
+      var badge = r.status === "broken"
+        ? '<span class="hj-badge hj-badge-bad">确定卖过</span>'
+        : (r.status === "na"
+          ? '<span class="hj-badge">无数据</span>'
+          : '<span class="hj-badge">看不出来</span>');
+      html.push("<tr>" +
+        "<td>" + esc(md(r.date)) + "</td>" +
+        '<td class="hj-cell-name"><b>' + esc(r.code) + "</b> " + esc(shortName(r.name)) + "</td>" +
+        '<td class="num">' + num(r.S) + "</td>" +
+        '<td class="num ' + cls + '">' + signed(r.delta, 1) + "</td>" +
+        '<td class="num hj-mult ' + cls + '">' + signed(r.mult, 1) + "</td>" +
+        '<td class="num">' + (r.vs_base == null ? "—" : num(r.vs_base, 1) + "%") + "</td>" +
+        '<td class="num">' + (r.gap == null ? "—" : num(r.gap)) + "</td>" +
+        '<td class="num">' + (r.amount == null ? "—" : num(r.amount, 0)) + "</td>" +
+        '<td class="num">' + badge + "</td>" +
+        "</tr>");
+    });
+    body.insertAdjacentHTML("beforeend", html.join(""));
+  }
+
+  /* ---------------- 交互 ---------------- */
+
+  function bindSeg(el, attr, fn) {
+    el.addEventListener("click", function (ev) {
+      var btn = ev.target.closest("button");
+      if (!btn) return;
+      Array.prototype.forEach.call(el.querySelectorAll("button"), function (b) {
+        b.classList.toggle("on", b === btn);
+      });
+      fn(btn.getAttribute(attr));
+    });
+  }
+
+  bindSeg($("hjView"), "data-view", function (v) {
+    state.view = v;
+    var one = v === "one";
+    $("hjEtf").disabled = !one;
+    if (one && !state.code) {
+      var opts = $("hjEtf").options;
+      for (var i = 0; i < opts.length; i++) {
+        if (opts[i].value) { state.code = opts[i].value; break; }
+      }
+      $("hjEtf").value = state.code;
+    }
+    loadChart();
+  });
+
+  $("hjEtf").addEventListener("change", function (ev) {
+    state.code = ev.target.value;
+    if (!state.code) {
+      state.view = "all";
+      Array.prototype.forEach.call($("hjView").querySelectorAll("button"), function (b) {
+        b.classList.toggle("on", b.getAttribute("data-view") === "all");
+      });
+      $("hjEtf").disabled = true;
+    }
+    loadChart();
+  });
+
+  bindSeg($("hjDays"), "data-days", function (v) {
+    state.days = parseInt(v, 10);
+    loadChart();
+  });
+
+  $("hjCode").addEventListener("change", function (ev) {
+    state.tableCode = ev.target.value;
+    loadTable(true);
+  });
+
+  $("hjTableDays").addEventListener("change", function (ev) {
+    state.tableDays = parseInt(ev.target.value, 10);
+    loadTable(true);
+  });
+
+  $("hjSort").addEventListener("change", function (ev) {
+    state.sort = ev.target.value;
+    loadTable(true);
+  });
+
+  moreBtn.addEventListener("click", function () { loadTable(false); });
+
+  $("hjRefresh").addEventListener("click", function () {
+    var btn = this;
+    btn.disabled = true;
+    btn.textContent = "更新中…";
+    fetch("/api/huijin/refresh", { method: "POST", headers: { "Accept": "application/json" } })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (!d.ok) { alert(d.error || "更新失败"); return; }
+        if (d.busy) { alert(d.message || "正在更新，稍等"); return; }
+        if (d.failed && d.failed.length) {
+          alert("有 " + d.failed.length + " 只没抓到，这天先不算进合计：\n" + d.failed.join("\n"));
+        }
+        loadChart();
+        loadTable(true);
+      })
+      .catch(function (err) { alert("更新失败：" + err.message); })
+      .then(function () {
+        btn.disabled = false;
+        btn.textContent = "立即更新";
+      });
+  });
+
+  $("hjReload").addEventListener("click", function () { location.reload(); });
+
+  var resizeTimer = null;
+  window.addEventListener("resize", function () {
+    if (resizeTimer) clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(drawChart, 160);
+  });
+
+  /* ---------------- AI 每日观察 ----------------
+     只读：接口只有 GET，页面上没有任何「生成」按钮。生成由 cron 每天 08:40 跑一次。 */
+  var aiItems = [];
+  var aiPick = $("hjAiPick");
+
+  /* 当日申购排行：名次、倍量、板块印证全部是后端算好的，这里只排版。
+     老条目没有 rank 字段就整块跳过，不影响原来的正文。 */
+  function rankBox(it) {
+    var list = Array.isArray(it.rank) ? it.rank : [];
+    var solid = it.solid || null;
+    if (!list.length && !solid) return null;
+
+    var box = document.createElement("div");
+    box.className = "hj-rank";
+
+    if (list.length) {
+      var head = document.createElement("div");
+      head.className = "hj-rank-head";
+      var h1 = document.createElement("span");
+      h1.className = "hj-rank-title";
+      h1.textContent = "当日申购排行";
+      var h2 = document.createElement("span");
+      h2.className = "hj-rank-sub";
+      h2.textContent = "按净申购份额";
+      head.appendChild(h1);
+      head.appendChild(h2);
+      box.appendChild(head);
+
+      list.forEach(function (r) {
+        var row = document.createElement("div");
+        row.className = "hj-rank-row" + (r.pos === 1 ? " is-first" : "");
+
+        var no = document.createElement("span");
+        no.className = "hj-rank-no";
+        no.textContent = r.pos;
+
+        var main = document.createElement("div");
+        main.className = "hj-rank-main";
+
+        var nm = document.createElement("div");
+        nm.className = "hj-rank-name";
+        nm.textContent = r.name || r.code || "—";
+        if (r.group) {
+          var gp = document.createElement("span");
+          gp.className = "hj-rank-group";
+          gp.textContent = r.group;
+          nm.appendChild(gp);
+        }
+
+        var val = document.createElement("div");
+        val.className = "hj-rank-val";
+        val.textContent = "申购 " + num(r.delta, 2) + " 亿份 · "
+          + (r.mult == null ? "—" : num(r.mult, 1) + " 倍量");
+
+        main.appendChild(nm);
+        main.appendChild(val);
+
+        var flag = document.createElement("span");
+        flag.className = "hj-rank-flag "
+          + ((r.verdict === "mixed" || r.verdict === "reverse") ? "is-warn"
+            : (r.verdict === "solo" ? "is-mute" : "is-strong"));
+        flag.textContent = r.flag || "";
+
+        row.appendChild(no);
+        row.appendChild(main);
+        row.appendChild(flag);
+        box.appendChild(row);
+
+        if (r.note && !r.repeat) {
+          var note = document.createElement("p");
+          note.className = "hj-rank-note";
+          note.textContent = r.note;
+          box.appendChild(note);
+        }
+      });
+    }
+
+    if (solid) {
+      var s = document.createElement("div");
+      s.className = "hj-rank-solid";
+      var lead = document.createElement("strong");
+      lead.textContent = "信号最扎实：" + solid.group;
+      var tail = document.createElement("span");
+      tail.textContent = solid.flat_n
+        ? "（" + solid.member_n + " 只里 " + solid.pos_n + " 只申购、"
+          + solid.flat_n + " 只未动，无一只赎回，合计 " + signed(solid.sum, 2) + " 亿份）"
+        : "（" + solid.member_n + " 只全部同向申购，合计 " + signed(solid.sum, 2) + " 亿份）";
+      s.appendChild(lead);
+      s.appendChild(tail);
+      box.appendChild(s);
+    }
+
+    return box;
+  }
+
+  function renderAi(idx) {
+    var it = aiItems[idx];
+    if (!it) return;
+    var meta = [];
+    if (it.date) meta.push("数据日 " + it.date);
+    if (it.at) meta.push(it.at.slice(5, 16) + " 生成");
+    if (it.gap != null) {
+      var chg = (it.gap_prev == null) ? ""
+        : "（前一日 " + num(it.gap_prev, 2) + "，变化 " + signed(it.gap - it.gap_prev, 2) + "）";
+      meta.push("合计缺口 " + num(it.gap, 2) + " 亿份" + chg);
+    }
+    if (it.broken != null) meta.push("确定卖过 " + it.broken + " 只");
+    if (it.model) meta.push(it.model);
+    $("hjAiMeta").textContent = meta.join(" · ");
+
+    var body = $("hjAiBody");
+    body.innerHTML = "";
+    var rb = rankBox(it);
+    if (rb) body.appendChild(rb);
+    String(it.text || "").split(/\n+/).forEach(function (para) {
+      var t = para.trim();
+      if (!t) return;
+      var p = document.createElement("p");
+      p.textContent = t;
+      body.appendChild(p);
+    });
+  }
+
+  function loadAi() {
+    fetch("/api/huijin/ai?limit=60")
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (!d.ok || !d.items || !d.items.length) return;
+        aiItems = d.items;
+        aiPick.innerHTML = "";
+        aiItems.forEach(function (it, i) {
+          var o = document.createElement("option");
+          o.value = String(i);
+          o.textContent = it.date || "—";
+          aiPick.appendChild(o);
+        });
+        $("hjAi").hidden = false;
+        renderAi(0);
+      })
+      .catch(function () { /* 加分项：拉不到就整块不显示，别影响主数据 */ });
+  }
+
+  aiPick.addEventListener("change", function () {
+    renderAi(Number(aiPick.value) || 0);
+  });
+
+  /* 版本自检：每 90 秒问一次，变了就提示刷新 */
+  var BUILD = "{{ build }}";
+  setInterval(function () {
+    fetch("/api/build").then(function (r) { return r.json(); }).then(function (d) {
+      if (d.build && d.build !== BUILD) $("hjNewVer").hidden = false;
+    }).catch(function () {});
+  }, 90000);
+
+  loadChart();
+  loadTable(true);
+  loadAi();
+})();
+</script>
+{% endblock %}

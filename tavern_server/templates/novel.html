@@ -1,0 +1,299 @@
+{% extends "base.html" %}
+{% block title %}小说扮演 · {{ site_title }}{% endblock %}
+
+{% block body %}
+<div class="toolbar">
+  <h1 style="margin:0">小说扮演</h1>
+  <span class="hint">上传一篇小说 → 解析出里面的人 → 挑一个开聊</span>
+  <span style="flex:1"></span>
+  <a class="btn" href="/">← 角色列表</a>
+  <a class="btn" href="/settings">提示词与参数</a>
+</div>
+
+<div class="sticky-note">
+  流程是两步，中间那一步是留给你改的 —— 模型的抽取一定有偏差。<br>
+  <b>① 解析</b>：把小说正文贴进来（或传 .txt / .md 文件）。正文很长时不会整篇送进去，
+  而是自动取<b>开头 / 中间 / 结尾</b>各一段（合计约 {{ max_chars }} 字）——
+  开头交代世界和主角，中间常能碰到第二主角，结尾一般就是「当前局势」。
+  解析结果会整理成「世界观 + 当前场景 + 角色表」。<br>
+  <b>② 建卡</b>：勾选想要的角色，改改设定和开场白，点一下就变成正式角色卡。
+  之后所有能力都能直接用 —— 世界书、风格档、音色朗读、<b>纯语音模式</b>、导出卡片。<br>
+  <span class="hint">解析这一步不落库；建完之后《书名》会记在页面底部，随时删记录（不影响已建的角色）。</span>
+</div>
+
+<div id="err" class="err" style="display:none;margin-bottom:12px"></div>
+
+<!-- ---------------------------------------------------------- 第一步：给正文 -->
+<div class="card sec" id="step1">
+  <h2 class="sec-title">1 · 给一段小说正文</h2>
+  <div class="toolbar">
+    <span class="chip model-chip">模型
+      <select id="providerSel" class="model-select"></select>
+    </span>
+    <label class="btn" style="margin:0">📄 选一个 .txt / .md
+      <input type="file" accept=".txt,.md,text/plain,text/markdown" onchange="pickFile(this)" style="display:none">
+    </label>
+    <span class="chip" id="lenChip">0 字</span>
+    <span style="flex:1"></span>
+    <button class="btn primary" id="goBtn" onclick="analyze()">开始解析</button>
+  </div>
+  <textarea id="src" rows="10" placeholder="把小说正文贴在这里…&#10;&#10;不用给全文 —— 给几段有对话、有人物出场的就行。给得越多，抽出来的人越全。"></textarea>
+  <div class="hint" style="margin-top:6px">
+    单次最多 {{ hard_max }} 字。中文 .txt 常见 GBK 编码，上传时会自动识别，不用先转码。
+    想抽全一点就多给点；想省钱就给个两三章。
+  </div>
+</div>
+
+<!-- ---------------------------------------------------------- 第二步：挑选 -->
+<div class="card sec" id="step2" hidden>
+  <h2 class="sec-title">2 · 挑人、改设定、建卡
+    <span class="hint" id="metaChip"></span>
+  </h2>
+  <div id="warnBox"></div>
+
+  <div class="row2">
+    <div class="field">
+      <label>书名</label>
+      <input type="text" id="bookTitle">
+    </div>
+    <div class="field">
+      <label>题材</label>
+      <input type="text" id="bookGenre" placeholder="都市 / 古代言情 / 玄幻…">
+    </div>
+  </div>
+
+  <div class="field" style="margin-top:10px">
+    <label>世界观与背景 <span class="hint">会作为「常驻世界书」写进每一张角色卡，每轮都注入</span></label>
+    <textarea id="bookWorld" rows="6" class="mono"></textarea>
+  </div>
+
+  <div class="field" style="margin-top:10px">
+    <label>当前场景 <span class="hint">所有角色共用 —— 就是他们此刻所在的那个场面</span></label>
+    <textarea id="bookScenario" rows="3" class="mono"></textarea>
+  </div>
+
+  <h3 style="margin:18px 0 8px">人物 <span class="hint" id="castChip"></span></h3>
+  <div id="cast"></div>
+
+  <div class="toolbar" style="margin-top:14px">
+    <span class="hint">建好之后会直接进入第一个角色的对话，其他角色在角色列表里。</span>
+    <span style="flex:1"></span>
+    <button class="btn" onclick="backToEdit()">← 改正文重解析</button>
+    <button class="btn primary" id="makeBtn" onclick="createChars()">创建角色并开聊</button>
+  </div>
+</div>
+
+<!-- ---------------------------------------------------------- 已建过的小说 -->
+{% if novels %}
+<div class="card sec">
+  <h2 class="sec-title">建过的小说</h2>
+  {% for n in novels %}
+  <div class="novel-rec">
+    <div>
+      <b>{{ n.title }}</b>
+      {% if n.genre %}<span class="tag">{{ n.genre }}</span>{% endif %}
+      <div class="hint">
+        角色：
+        {% for c in n.characters %}<a href="/chat/{{ c.id }}">{{ c.avatar }} {{ c.name }}</a>{% if not loop.last %} · {% endif %}{% endfor %}
+      </div>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center">
+      <a class="btn mini" href="/chat/{{ n.characters[0].id if n.characters else '' }}">继续对话</a>
+      <button class="btn mini danger" onclick='delNovel({{ n.id | tojson }}, {{ n.title | tojson }})'>删记录</button>
+    </div>
+  </div>
+  {% endfor %}
+  <div class="hint" style="margin-top:8px">删记录只是把这本从列表里去掉，已经建好的角色卡不受影响。</div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+const PROVIDERS = {{ providers | tojson }};
+const DEFAULT_PROVIDER = {{ default_provider | tojson }};
+const MAX_CHARS = {{ max_chars }};
+const HARD_MAX = {{ hard_max }};
+const CHAR_LIMIT = {{ char_limit }};
+
+let providerId = DEFAULT_PROVIDER;
+let castNow = [];          // 解析出来的角色（可编辑副本）
+let busy = false;
+
+const $ = id => document.getElementById(id);
+const $src = $('src');
+
+function esc(s) { const d = document.createElement('div'); d.textContent = (s == null ? '' : String(s)); return d.innerHTML; }
+// 放进 value="..." 里用：esc() 不转义引号，角色名或标签里带一个引号就会把属性截断
+function escAttr(s) { return esc(s).replace(/"/g, '&quot;'); }
+function showErr(m) { const e = $('err'); e.style.display = 'block'; e.textContent = m; }
+function clearErr() { $('err').style.display = 'none'; }
+
+// ---------------- 模型下拉
+(function renderProviders() {
+  const sel = $('providerSel');
+  PROVIDERS.forEach(p => {
+    const o = document.createElement('option');
+    o.value = p.id; o.textContent = p.name; o.title = p.model;
+    sel.appendChild(o);
+  });
+  sel.value = providerId;
+})();
+$('providerSel').onchange = function () { providerId = this.value; };
+
+// ---------------- 正文：字数 + 文件读取（UTF-8 / GBK 都认）
+function refreshLen() {
+  const n = $src.value.length;
+  $('lenChip').textContent = n.toLocaleString() + ' 字';
+  $('lenChip').style.color = n > HARD_MAX ? '#b32b2b' : '';
+}
+$src.addEventListener('input', refreshLen);
+refreshLen();
+
+async function pickFile(input) {
+  const file = input.files && input.files[0];
+  input.value = '';
+  if (!file) return;
+  try {
+    const buf = await file.arrayBuffer();
+    let txt = new TextDecoder('utf-8').decode(buf);
+    // 中文小说 txt 相当比例是 GBK：解码失败会留下一堆 U+FFFD，那就换 GB18030 再来一次
+    const bad = (txt.match(/\uFFFD/g) || []).length;
+    if (bad > 0 && bad > txt.length * 0.001) {
+      try { txt = new TextDecoder('gb18030').decode(buf); } catch (e) {}
+    }
+    $src.value = txt;
+    refreshLen();
+  } catch (e) { showErr('读文件失败：' + e.message); }
+}
+
+// ---------------- 解析
+async function analyze() {
+  if (busy) return;
+  const text = $src.value.trim();
+  if (text.length < 200) { showErr('正文太短了，至少 200 字才判断得出角色'); return; }
+  if (text.length > HARD_MAX) { showErr('一次最多 ' + HARD_MAX.toLocaleString() + ' 字，先截一段'); return; }
+
+  clearErr();
+  busy = true;
+  const btn = $('goBtn'); const old = btn.textContent;
+  btn.disabled = true; btn.textContent = '解析中…（可能要半分钟）';
+  try {
+    const r = await fetch('/api/novel/analyze', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({text: text, provider_id: providerId})
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
+    renderResult(d);
+  } catch (e) {
+    showErr('解析失败：' + e.message);
+  } finally {
+    busy = false; btn.disabled = false; btn.textContent = old;
+  }
+}
+
+function renderResult(d) {
+  const n = d.novel;
+  castNow = (n.characters || []).map(c => Object.assign({}, c, {pick: true}));
+  $('bookTitle').value = n.title || '';
+  $('bookGenre').value = n.genre || '';
+  $('bookWorld').value = n.world || '';
+  $('bookScenario').value = n.scenario || '';
+  const m = d.meta || {};
+  $('metaChip').textContent = '· ' + (m.model || '') + ' · ' + m.seconds + 's · 读了 '
+    + (m.chars_used || 0).toLocaleString() + ' 字';
+  const warns = d.warnings || [];
+  $('warnBox').innerHTML = warns.length
+    ? '<div class="warn-note">' + warns.map(w => '· ' + esc(w)).join('<br>') + '</div>' : '';
+  renderCast();
+  $('step2').hidden = false;
+  $('step2').scrollIntoView({behavior: 'smooth', block: 'start'});
+}
+
+function renderCast() {
+  const box = $('cast');
+  box.innerHTML = '';
+  $('castChip').textContent = '· 共 ' + castNow.length + ' 个，勾选的会被建卡';
+  castNow.forEach((c, i) => {
+    const el = document.createElement('div');
+    el.className = 'cast-row';
+    el.innerHTML =
+      '<div class="cast-head">' +
+        '<label class="cast-pick"><input type="checkbox" ' + (c.pick ? 'checked' : '') +
+          ' onchange="pickOne(' + i + ', this.checked)"></label>' +
+        '<span class="cast-av">' + esc(c.avatar || '📖') + '</span>' +
+        '<input class="c-name" value="' + escAttr(c.name) + '" oninput="edit(' + i + ',\'name\',this.value)">' +
+        '<input class="c-tag" value="' + escAttr(c.tagline || '') + '" placeholder="一句话标签" ' +
+          'oninput="edit(' + i + ',\'tagline\',this.value)">' +
+      '</div>' +
+      '<details><summary class="hint">展开编辑设定（身份背景 / 性格 / 说话方式 / 开场白）</summary>' +
+        '<div class="row2" style="margin-top:8px">' +
+          '<div class="field"><label>身份背景</label><textarea rows="5" class="mono" ' +
+            'oninput="edit(' + i + ',\'description\',this.value)">' + esc(c.description || '') + '</textarea></div>' +
+          '<div class="field"><label>性格</label><textarea rows="5" class="mono" ' +
+            'oninput="edit(' + i + ',\'personality\',this.value)">' + esc(c.personality || '') + '</textarea></div>' +
+        '</div>' +
+        '<div class="field" style="margin-top:8px"><label>说话方式 ' +
+          '<span class="hint">决定腔调，最容易演成通用语气的就是漏了它</span></label>' +
+          '<textarea rows="3" class="mono" oninput="edit(' + i + ',\'speech\',this.value)">' +
+          esc(c.speech || '') + '</textarea></div>' +
+        '<div class="field" style="margin-top:8px"><label>开场白 ' +
+          '<span class="hint">进对话时他说的第一句</span></label>' +
+          '<textarea rows="3" class="mono" oninput="edit(' + i + ',\'first_message\',this.value)">' +
+          esc(c.first_message || '') + '</textarea></div>' +
+      '</details>';
+    box.appendChild(el);
+  });
+}
+
+function edit(i, key, val) { if (castNow[i]) castNow[i][key] = val; }
+function pickOne(i, on) { if (castNow[i]) castNow[i].pick = on; refreshPick(); }
+function refreshPick() {
+  const n = castNow.filter(c => c.pick).length;
+  $('castChip').textContent = '· 共 ' + castNow.length + ' 个，勾选了 ' + n + ' 个';
+  $('makeBtn').textContent = n ? ('创建 ' + n + ' 个角色并开聊') : '创建角色并开聊';
+}
+refreshPick();
+
+function backToEdit() { $('step2').hidden = true; $('step1').scrollIntoView({behavior: 'smooth'}); }
+
+// ---------------- 建卡
+async function createChars() {
+  if (busy) return;
+  const picked = castNow.filter(c => c.pick && (c.name || '').trim());
+  if (!picked.length) { showErr('先勾一个角色'); return; }
+  clearErr();
+  busy = true;
+  const btn = $('makeBtn'); const old = btn.textContent;
+  btn.disabled = true; btn.textContent = '创建中…';
+  try {
+    const r = await fetch('/api/novel/create', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        novel: {
+          title: $('bookTitle').value,
+          genre: $('bookGenre').value,
+          world: $('bookWorld').value,
+          scenario: $('bookScenario').value,
+        },
+        characters: picked,
+      })
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
+    location.href = '/chat/' + encodeURIComponent(d.created[0].id);
+  } catch (e) {
+    showErr('建卡失败：' + e.message);
+    busy = false; btn.disabled = false; btn.textContent = old;
+  }
+}
+
+async function delNovel(id, title) {
+  if (!confirm('把《' + title + '》从记录里删掉？（角色卡不受影响）')) return;
+  const r = await fetch('/api/novels/' + encodeURIComponent(id), {method: 'DELETE'});
+  if (!r.ok) { const d = await r.json().catch(() => ({})); alert('删除失败：' + (d.error || r.status)); return; }
+  location.reload();
+}
+</script>
+{% endblock %}

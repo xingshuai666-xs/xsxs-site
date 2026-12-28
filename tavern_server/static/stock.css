@@ -1,0 +1,505 @@
+/* 股东增持与减持 —— 数据板块
+   跟酒馆/学堂共用 style.css 的色板（--panel / --border / --accent），
+   只在这里补表格和数据卡需要的几样东西。
+   注意配色按国内习惯：增持是红的，减持是绿的。 */
+
+:root {
+  --inc: #c0392b;          /* 增持 */
+  --inc-soft: #fdeeec;
+  --dec: #0e8a54;          /* 减持 */
+  --dec-soft: #e9f6f0;
+  --num-font: "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+}
+
+/* ---------------------------------------------------------------- 头部 */
+
+.stk-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin: 10px 0 20px;
+}
+
+.stk-head h1 {
+  margin: 0 0 6px;
+  font-size: 25px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+}
+
+/* 标题旁的版本号：改版后这几位会变，用来确认「我看的是不是新页面」 */
+.stk-ver {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--border);
+  color: var(--muted);
+  font-family: var(--num-font);
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0;
+  vertical-align: 6px;
+}
+
+/* 新版本提示条：开着标签页时部署了新代码，自己冒出来 */
+.stk-newver {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin: 0 0 14px;
+  padding: 9px 16px;
+  border: 1px solid #f0d9a8;
+  border-radius: var(--radius);
+  background: #fff8e8;
+  font-size: 13px;
+  color: #8a5a12;
+}
+
+.stk-newver button {
+  padding: 4px 12px;
+  border: 1px solid #e0be78;
+  border-radius: 6px;
+  background: #fff;
+  color: #8a5a12;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.stk-newver button:hover { background: #fffdf6; }
+
+/* 上面给了 display:flex，hidden 属性就压不住了，得自己关 */
+.stk-newver[hidden] { display: none; }
+
+.stk-head .hint {
+  margin: 0;
+  max-width: 660px;
+  font-size: 13.5px;
+  line-height: 1.7;
+  color: var(--muted);
+}
+
+.stk-head-side {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 2px;
+}
+
+.stk-updated {
+  font-size: 12.5px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.stk-updated b {
+  color: var(--text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.stk-btn {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  padding: 7px 14px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: border-color .15s, background .15s, color .15s;
+}
+
+.stk-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* 头部那个「看汇金持仓 →」是个链接，不是按钮，但外观要跟按钮一致 */
+a.stk-btn {
+  display: inline-block;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.stk-btn:disabled {
+  opacity: .55;
+  cursor: default;
+}
+
+.stk-btn-wide {
+  min-width: 220px;
+}
+
+/* ---------------------------------------------------------------- 数字卡 */
+
+.stk-cards {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 20px;
+}
+
+/* 四张卡在中等屏幕上先退成两行，别让「增持 · 笔数最多」被挤断 */
+@media (max-width: 980px) {
+  .stk-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.stk-card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px 18px 14px;
+  position: relative;
+  overflow: hidden;
+}
+
+/* 左边一条色带：不用满屏上色，安静一点 */
+.stk-card::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: var(--border);
+}
+
+.stk-card.stk-inc::before { background: var(--inc); }
+.stk-card.stk-dec::before { background: var(--dec); }
+
+/* 有 data-date 的卡片可以点，点了就筛到那天 */
+.stk-card-link { cursor: pointer; transition: border-color .15s, box-shadow .15s; }
+.stk-card-link:hover {
+  border-color: #c8ccd2;
+  box-shadow: 0 1px 6px rgba(20, 24, 30, .07);
+}
+.stk-card-link:hover .stk-card-label::after {
+  content: " · 点开看明细";
+  color: var(--accent);
+  letter-spacing: 0;
+}
+
+.stk-card-label {
+  font-size: 12.5px;
+  color: var(--muted);
+  letter-spacing: 1px;
+  margin-bottom: 6px;
+}
+
+.stk-card-main {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  line-height: 1.2;
+}
+
+.stk-card-main b {
+  font-size: 26px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.5px;
+}
+
+.stk-card-main span {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.stk-inc .stk-card-main b { color: var(--inc); }
+.stk-dec .stk-card-main b { color: var(--dec); }
+
+.stk-card-sub {
+  margin-top: 6px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+/* ---------------------------------------------------------------- 工具条 */
+
+.stk-tools {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.stk-seg {
+  display: inline-flex;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.stk-seg button {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  color: var(--muted);
+  padding: 6px 13px;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: background .15s, color .15s;
+}
+
+.stk-seg button:hover { color: var(--text); }
+
+.stk-seg button.on {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.stk-search {
+  flex: 1 1 200px;
+  min-width: 160px;
+  max-width: 260px;
+  font: inherit;
+  font-size: 13px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--panel);
+  color: var(--text);
+  outline: none;
+}
+
+.stk-search:focus {
+  border-color: var(--accent);
+}
+
+/* 日期下拉：跟搜索框同一套外观，右侧自绘一个小三角（原生箭头在不同系统里差太多） */
+.stk-select {
+  font: inherit;
+  font-size: 13px;
+  padding: 8px 30px 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background-color: var(--panel);
+  color: var(--text);
+  outline: none;
+  cursor: pointer;
+  max-width: 240px;
+  appearance: none;
+  -webkit-appearance: none;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+    linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position: calc(100% - 16px) calc(50% + 1px), calc(100% - 11px) calc(50% + 1px);
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+}
+
+.stk-select:focus {
+  border-color: var(--accent);
+}
+
+/* 排序下拉比日期那个窄一点，两个并排时不至于把搜索框挤没 */
+.stk-select-sort {
+  max-width: 190px;
+}
+
+.stk-count {
+  margin-left: auto;
+  font-size: 12.5px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+/* ---------------------------------------------------------------- 表格 */
+
+/* 窄屏表格要横滑，先跟人说一声（桌面端不显示） */
+.stk-swipe {
+  display: none;
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.stk-table-wrap {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow-x: auto;
+  position: relative;
+}
+
+.stk-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+  min-width: 840px;
+}
+
+.stk-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #fbfbfd;
+  text-align: left;
+  font-weight: 600;
+  font-size: 12.5px;
+  color: var(--muted);
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+.stk-table th.num,
+.stk-table td.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.stk-table td {
+  padding: 11px 14px;
+  border-bottom: 1px solid #f1f2f5;
+  vertical-align: middle;
+}
+
+.stk-table tbody tr:hover td {
+  background: #fafbfd;
+}
+
+/* 日期分组行 */
+.stk-day td {
+  background: #f6f7fa;
+  padding: 7px 14px;
+  border-bottom: 1px solid var(--border);
+  border-top: 1px solid var(--border);
+}
+
+.stk-table tbody tr.stk-day:first-child td {
+  border-top: 0;
+}
+
+.stk-table tbody tr.stk-day:hover td {
+  background: #f6f7fa;
+}
+
+.stk-day-date {
+  font-weight: 600;
+  font-size: 13px;
+  letter-spacing: 0.3px;
+}
+
+.stk-day-sum {
+  margin-left: 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.stk-stock {
+  white-space: nowrap;
+}
+
+.stk-stock b {
+  font-weight: 600;
+  margin-right: 7px;
+}
+
+.stk-code {
+  font-family: var(--num-font);
+  font-size: 11.5px;
+  color: var(--muted);
+  letter-spacing: 0.2px;
+}
+
+.stk-holder {
+  max-width: 300px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #3d434b;
+}
+
+.stk-tag {
+  display: inline-block;
+  font-size: 11px;
+  line-height: 1;
+  padding: 3px 5px;
+  border-radius: 4px;
+  margin-right: 6px;
+  font-weight: 600;
+  vertical-align: 1px;
+}
+
+.stk-tag.inc {
+  background: var(--inc-soft);
+  color: var(--inc);
+}
+
+.stk-tag.dec {
+  background: var(--dec-soft);
+  color: var(--dec);
+}
+
+.stk-date {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+/* 无数据 / 加载 / 出错 */
+.stk-state {
+  padding: 34px 18px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 13.5px;
+}
+
+.stk-state[hidden] {
+  display: none;
+}
+
+.stk-more {
+  display: flex;
+  justify-content: center;
+  margin: 16px 0 4px;
+}
+
+.stk-more .stk-btn[hidden] {
+  display: none;
+}
+
+.stk-note {
+  margin: 18px 0 30px;
+  font-size: 12px;
+  line-height: 1.8;
+  color: var(--muted);
+  max-width: 860px;
+}
+
+/* ---------------------------------------------------------------- 窄屏 */
+
+@media (max-width: 720px) {
+  .stk-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  /* 卡片变窄后横排会挤，回到「标签 / 日期 / 说明」三层 */
+  .stk-card { padding: 12px 13px 11px; }
+  .stk-card-label { font-size: 11.5px; letter-spacing: .4px; margin-bottom: 4px; }
+  .stk-card-main b { font-size: 21px; }
+  .stk-card-main span { display: none; }   /* 「公告日」三个字在这里纯占地方 */
+  .stk-card-sub { margin-top: 4px; font-size: 11.5px; line-height: 1.5; }
+
+  .stk-head h1 { font-size: 21px; }
+  .stk-head-side { width: 100%; justify-content: space-between; }
+
+  .stk-search { max-width: none; flex: 1 1 100%; }
+  .stk-select { max-width: none; flex: 1 1 100%; }
+  .stk-count { margin-left: 0; width: 100%; }
+
+  .stk-swipe { display: block; }
+}

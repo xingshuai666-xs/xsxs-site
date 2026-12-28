@@ -1,0 +1,1508 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ config.site_name }}</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Playfair+Display:wght@500;700&display=swap" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background: #F7F5F1;
+            color: #1E2227;
+            min-height: 100vh;
+        }
+
+        /* ===== 顶栏 ===== */
+        .topbar {
+            background: #FFFFFF;
+            border-bottom: 1px solid #E7E3DA;
+            padding: 0 32px;
+            height: 64px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            position: sticky;
+            top: 0;
+            z-index: 50;
+        }
+        .brand { display: flex; align-items: center; gap: 12px; }
+        .brand-icon {
+            width: 38px; height: 38px;
+            background: #3C5A78;
+            color: #fff;
+            border-radius: 10px;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 17px;
+        }
+        .brand h1 {
+            font-family: 'Playfair Display', serif;
+            font-size: 20px; font-weight: 700; color: #1E2227;
+        }
+        .brand span { font-size: 12px; color: #6B7077; }
+
+        .nav { display: flex; align-items: center; gap: 8px; }
+        .nav-btn {
+            border: 1px solid transparent;
+            background: transparent;
+            color: #6B7077;
+            font-size: 14px;
+            padding: 8px 16px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-family: inherit;
+            display: flex; align-items: center; gap: 7px;
+            transition: all .2s ease;
+        }
+        .nav-btn:hover { color: #3C5A78; background: #F7F5F1; }
+        .nav-btn.active { color: #3C5A78; background: #EDF1F5; font-weight: 500; }
+        .nav-btn .badge {
+            background: #3C5A78; color: #fff;
+            font-size: 11px; border-radius: 10px;
+            padding: 1px 7px; font-weight: 600;
+        }
+
+        .user-box { display: flex; align-items: center; gap: 10px; }
+        .user-chip {
+            display: flex; align-items: center; gap: 8px;
+            background: #F7F5F1;
+            border: 1px solid #E7E3DA;
+            border-radius: 20px;
+            padding: 6px 14px 6px 8px;
+            font-size: 14px;
+        }
+        .user-chip i {
+            width: 24px; height: 24px;
+            background: #3C5A78; color: #fff;
+            border-radius: 50%;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 11px;
+        }
+        .btn {
+            font-family: inherit;
+            border: none; cursor: pointer;
+            border-radius: 8px;
+            font-size: 14px;
+            padding: 9px 18px;
+            transition: all .2s ease;
+            display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+        }
+        .btn-primary { background: #3C5A78; color: #fff; }
+        .btn-primary:hover { background: #2F485F; }
+        .btn-ghost { background: transparent; color: #6B7077; border: 1px solid #E7E3DA; }
+        .btn-ghost:hover { color: #3C5A78; border-color: #3C5A78; }
+        .btn-danger-ghost { background: transparent; color: #B4574E; border: 1px solid #E7CFCB; }
+        .btn-danger-ghost:hover { background: #FBF3F2; }
+        .btn:disabled { opacity: .55; cursor: not-allowed; }
+
+        /* ===== 主体 ===== */
+        .page { max-width: 880px; margin: 0 auto; padding: 48px 24px 80px; }
+
+        .view { display: none; }
+        .view.active { display: block; animation: fadeIn .25s ease; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+        .hero { text-align: center; padding: 40px 0 48px; }
+        .eyebrow {
+            display: inline-block;
+            background: #FFFFFF;
+            border: 1px solid #E7E3DA;
+            border-radius: 20px;
+            padding: 6px 16px;
+            font-size: 13px; color: #6B7077;
+            margin-bottom: 22px; font-weight: 500;
+        }
+        .hero h2 {
+            font-family: 'Playfair Display', serif;
+            font-size: 44px; font-weight: 700;
+            color: #1E2227; line-height: 1.2;
+            letter-spacing: -0.02em;
+            margin-bottom: 18px;
+        }
+        .hero p.page-text {
+            font-size: 17px; color: #6B7077; line-height: 1.7;
+            max-width: 560px; margin: 0 auto 36px;
+        }
+        .btn-recharge {
+            font-size: 17px; padding: 15px 46px;
+            border-radius: 12px;
+            box-shadow: 0 8px 20px rgba(60, 90, 120, .25);
+        }
+        .btn-recharge:hover { transform: translateY(-2px); box-shadow: 0 12px 26px rgba(60, 90, 120, .3); }
+        .hero .hint { margin-top: 18px; font-size: 13px; color: #9AA0A8; }
+        .hero .methods { display: flex; justify-content: center; gap: 12px; margin-top: 26px; }
+        .hero .methods span {
+            display: inline-flex; align-items: center; gap: 6px;
+            font-size: 13px; color: #6B7077;
+            background: #fff; border: 1px solid #E7E3DA;
+            border-radius: 16px; padding: 5px 13px;
+        }
+
+        .hero-actions { display: flex; flex-direction: column; align-items: center; gap: 16px; }
+
+        /* 抽奖大按钮 */
+        .btn-lottery {
+            position: relative;
+            overflow: hidden;
+            font-size: 19px;
+            font-weight: 600;
+            padding: 20px 62px;
+            border-radius: 14px;
+            color: #fff;
+            background: linear-gradient(135deg, #E8B44A 0%, #D8912F 48%, #C4791B 100%);
+            box-shadow: 0 10px 26px rgba(200, 130, 30, .38), inset 0 1px 0 rgba(255, 255, 255, .35);
+            animation: lotteryFloat 2.8s ease-in-out infinite;
+        }
+        .btn-lottery > span { position: relative; z-index: 1; }
+        .btn-lottery::after {
+            content: '';
+            position: absolute; top: 0; left: -60%;
+            width: 45%; height: 100%;
+            background: linear-gradient(100deg, transparent, rgba(255, 255, 255, .6), transparent);
+            transform: skewX(-18deg);
+            animation: shineSweep 3.4s ease-in-out infinite;
+        }
+        .btn-lottery:hover { box-shadow: 0 15px 34px rgba(200, 130, 30, .5), inset 0 1px 0 rgba(255, 255, 255, .35); }
+        @keyframes shineSweep { 0% { left: -60%; } 60% { left: 135%; } 100% { left: 135%; } }
+        @keyframes lotteryFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+        .btn-lottery .spark { font-size: 15px; }
+
+        .rebate-banner {
+            display: none;
+            align-items: center; gap: 9px;
+            background: #FDF7EA;
+            border: 1px solid #EFDDB8;
+            color: #8A6413;
+            border-radius: 20px;
+            padding: 8px 18px;
+            font-size: 13.5px;
+            font-weight: 500;
+        }
+        .rebate-banner.show { display: inline-flex; }
+        .rebate-banner b { color: #C4791B; font-size: 15px; }
+
+        /* ===== 抽奖页面 ===== */
+        .lottery-head { text-align: center; padding: 4px 0 6px; }
+        .lottery-head h2 {
+            font-family: 'Playfair Display', serif;
+            font-size: 38px; font-weight: 700;
+            letter-spacing: -0.02em; margin-bottom: 12px;
+        }
+        .lottery-head p { font-size: 15.5px; color: #6B7077; line-height: 1.7; }
+
+        .wheel-stage { position: relative; width: 356px; height: 356px; margin: 34px auto 0; }
+        .wheel-ring {
+            position: absolute; inset: 0;
+            border-radius: 50%;
+            box-shadow: 0 0 0 9px #FFFFFF, 0 0 0 11px #E7E3DA, 0 18px 40px rgba(0, 0, 0, .13);
+            will-change: transform;
+            transition: box-shadow .3s ease;
+        }
+        .wheel-ring.spinning { box-shadow: 0 0 0 9px #FFFFFF, 0 0 0 11px #E8B44A, 0 0 46px rgba(232, 180, 74, .6); }
+        .wheel-ring svg { width: 100%; height: 100%; display: block; }
+
+        .wheel-pointer {
+            position: absolute; top: -16px; left: 50%;
+            transform: translateX(-50%);
+            width: 0; height: 0;
+            border-left: 15px solid transparent;
+            border-right: 15px solid transparent;
+            border-top: 28px solid #C0392B;
+            filter: drop-shadow(0 3px 5px rgba(0, 0, 0, .3));
+            z-index: 5;
+        }
+        .wheel-hub {
+            position: absolute; top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            width: 92px; height: 92px; border-radius: 50%;
+            background: #3C5A78; color: #fff;
+            border: 5px solid #fff;
+            box-shadow: 0 6px 18px rgba(0, 0, 0, .25);
+            display: flex; flex-direction: column;
+            align-items: center; justify-content: center;
+            font-size: 13px; font-weight: 600; letter-spacing: .5px;
+            cursor: pointer; z-index: 4;
+            font-family: inherit;
+            transition: transform .2s ease, background .2s ease;
+        }
+        .wheel-hub i { font-size: 16px; margin-bottom: 3px; }
+        .wheel-hub:hover { background: #2F485F; transform: translate(-50%, -50%) scale(1.04); }
+        .wheel-hub.disabled { opacity: .55; cursor: not-allowed; transform: translate(-50%, -50%); }
+
+        .lottery-result { display: none; margin: 30px auto 0; max-width: 470px; }
+        .lottery-result.show { display: block; animation: pop .35s ease; }
+        .result-card {
+            background: #FFFFFF;
+            border: 1px solid #EFDDB8;
+            border-radius: 14px;
+            padding: 26px 24px 22px;
+            text-align: center;
+            box-shadow: 0 10px 30px rgba(200, 130, 30, .12);
+        }
+        .result-card .cong {
+            font-size: 14px; color: #8A6413; font-weight: 500;
+            letter-spacing: 1px; margin-bottom: 6px;
+        }
+        .result-rate {
+            font-family: 'Playfair Display', serif;
+            font-size: 62px; font-weight: 700; line-height: 1.1;
+            background: linear-gradient(135deg, #C4791B, #E8B44A 55%, #D8912F);
+            -webkit-background-clip: text; background-clip: text;
+            color: transparent;
+            animation: rateIn .5s cubic-bezier(.2, 1.5, .4, 1);
+        }
+        @keyframes rateIn { from { transform: scale(.5); opacity: 0; } to { transform: none; opacity: 1; } }
+        .result-card .desc { font-size: 13.5px; color: #6B7077; line-height: 1.7; margin: 10px 0 18px; }
+
+        .draw-records { margin: 34px auto 0; max-width: 520px; }
+        .draw-records .t {
+            font-family: 'Playfair Display', serif;
+            font-size: 19px; font-weight: 600;
+            display: flex; align-items: center; gap: 9px; margin-bottom: 6px;
+        }
+        .draw-records .t i { color: #3C5A78; font-size: 15px; }
+        .draw-records .sub { font-size: 12.5px; color: #9AA0A8; margin-bottom: 12px; }
+        .draw-record {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 11px 14px; border-bottom: 1px solid #F0EDE7;
+            font-size: 13.5px;
+            background: #fff;
+        }
+        .draw-record:first-of-type { border-radius: 10px 10px 0 0; }
+        .draw-record:last-of-type { border-radius: 0 0 10px 10px; border-bottom: none; }
+        .draw-record .rate { font-weight: 600; color: #C4791B; font-family: 'Playfair Display', serif; font-size: 16px; }
+        .draw-records-box { border: 1px solid #E7E3DA; border-radius: 10px; overflow: hidden; background: #fff; }
+
+        .confetti-layer { position: fixed; inset: 0; pointer-events: none; z-index: 300; overflow: hidden; }
+        .confetti {
+            position: absolute; top: -18px;
+            width: 9px; height: 14px; border-radius: 2px;
+            animation: confettiFall linear forwards;
+        }
+        @keyframes confettiFall {
+            0% { transform: translateY(0) rotate(0deg); opacity: 1; }
+            100% { transform: translateY(106vh) rotate(760deg); opacity: .85; }
+        }
+
+        .back-row { display: flex; justify-content: center; margin-top: 30px; }
+
+        .panel {
+            background: #FFFFFF;
+            border: 1px solid #E7E3DA;
+            border-radius: 12px;
+            padding: 26px 28px;
+        }
+        .panel-title {
+            font-family: 'Playfair Display', serif;
+            font-size: 20px; font-weight: 600;
+            margin-bottom: 4px;
+            display: flex; align-items: center; gap: 10px;
+        }
+        .panel-title i { color: #3C5A78; font-size: 16px; }
+        .panel-sub { font-size: 13px; color: #6B7077; margin-bottom: 20px; }
+
+        .stat-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 20px; }
+        .stat-card {
+            background: #fff; border: 1px solid #E7E3DA;
+            border-radius: 10px; padding: 16px 18px;
+        }
+        .stat-card .k { font-size: 12px; color: #6B7077; margin-bottom: 6px; }
+        .stat-card .v { font-size: 22px; font-weight: 600; color: #1E2227; font-family: 'Playfair Display', serif; }
+        .stat-card .v small { font-size: 13px; color: #6B7077; font-weight: 400; }
+
+        table.tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
+        table.tbl th {
+            text-align: left; font-weight: 500; color: #6B7077;
+            font-size: 12.5px; padding: 10px 12px;
+            border-bottom: 1px solid #E7E3DA;
+            white-space: nowrap;
+        }
+        table.tbl td { padding: 12px; border-bottom: 1px solid #F0EDE7; vertical-align: middle; }
+        table.tbl tr:last-child td { border-bottom: none; }
+        table.tbl tr:hover td { background: #FAF9F6; }
+        .mono { font-family: Consolas, 'Courier New', monospace; font-size: 13px; }
+        .muted { color: #9AA0A8; }
+
+        .tag {
+            display: inline-block; font-size: 12px;
+            border-radius: 6px; padding: 3px 9px; font-weight: 500;
+        }
+        .tag-paid { background: #E8F3EC; color: #2E7D4F; }
+        .tag-wait { background: #FDF3E3; color: #A86A16; }
+        .tag-cancel { background: #F1F1F0; color: #8A8F96; }
+        .tag-expired { background: #F1F1F0; color: #8A8F96; }
+        .tag-unused { background: #EDF1F5; color: #3C5A78; }
+        .tag-used { background: #F1F1F0; color: #8A8F96; }
+
+        .empty {
+            text-align: center; padding: 46px 0; color: #9AA0A8;
+        }
+        .empty i { font-size: 34px; margin-bottom: 12px; display: block; color: #C9CDD3; }
+
+        /* 优惠券卡片 */
+        .coupon-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px; }
+        .coupon-card {
+            background: #fff; border: 1px solid #E7E3DA;
+            border-radius: 12px; overflow: hidden;
+            display: flex; transition: all .2s ease;
+        }
+        .coupon-card:hover { box-shadow: 0 8px 18px rgba(0,0,0,.06); }
+        .coupon-left {
+            background: #3C5A78; color: #fff;
+            min-width: 92px; padding: 18px 10px;
+            display: flex; flex-direction: column;
+            align-items: center; justify-content: center;
+            position: relative;
+        }
+        .coupon-left::after {
+            content: ''; position: absolute; right: -6px; top: 50%;
+            width: 12px; height: 12px; background: #F7F5F1;
+            border-radius: 50%; transform: translateY(-50%);
+            border-right: 1px solid #E7E3DA;
+        }
+        .coupon-left .num { font-family: 'Playfair Display', serif; font-size: 24px; font-weight: 700; }
+        .coupon-left .num small { font-size: 12px; font-weight: 400; }
+        .coupon-left .cond { font-size: 11px; opacity: .85; margin-top: 4px; text-align: center; }
+        .coupon-body { padding: 14px 16px; flex: 1; }
+        .coupon-body .t { font-weight: 600; font-size: 15px; margin-bottom: 5px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+        .coupon-body .meta { font-size: 12px; color: #6B7077; line-height: 1.7; }
+        .coupon-card.used { opacity: .62; filter: grayscale(.35); }
+
+        /* ===== 弹窗 ===== */
+        .modal-mask {
+            position: fixed; inset: 0;
+            background: rgba(30, 34, 39, .45);
+            backdrop-filter: blur(3px);
+            display: none;
+            align-items: center; justify-content: center;
+            z-index: 100; padding: 20px;
+        }
+        .modal-mask.show { display: flex; }
+        .modal {
+            background: #fff;
+            border-radius: 14px;
+            width: 100%;
+            max-width: 440px;
+            max-height: 92vh;
+            overflow-y: auto;
+            padding: 30px 30px 26px;
+            animation: pop .22s ease;
+        }
+        @keyframes pop { from { opacity: 0; transform: scale(.96) translateY(8px); } to { opacity: 1; transform: none; } }
+        .modal.wide { max-width: 520px; }
+        .modal h3 {
+            font-family: 'Playfair Display', serif;
+            font-size: 22px; margin-bottom: 6px;
+        }
+        .modal .sub { font-size: 13.5px; color: #6B7077; margin-bottom: 22px; line-height: 1.6; }
+        .modal .close-x {
+            position: absolute; top: 16px; right: 18px;
+            border: none; background: none; cursor: pointer;
+            color: #9AA0A8; font-size: 17px;
+        }
+        .modal-wrap { position: relative; }
+
+        .field { margin-bottom: 16px; }
+        .field label { display: block; font-size: 13px; color: #3C434C; font-weight: 500; margin-bottom: 7px; }
+        .field input, .field select {
+            width: 100%;
+            border: 1px solid #DDD8CE;
+            border-radius: 8px;
+            padding: 11px 13px;
+            font-size: 14px;
+            font-family: inherit;
+            background: #FDFCFA;
+            color: #1E2227;
+            outline: none;
+            transition: border .2s ease;
+        }
+        .field input:focus, .field select:focus { border-color: #3C5A78; }
+
+        .amount-chips { display: flex; flex-wrap: wrap; gap: 9px; }
+        .chip {
+            border: 1px solid #DDD8CE;
+            background: #FDFCFA;
+            border-radius: 8px;
+            padding: 9px 0;
+            flex: 1 1 calc(33% - 9px);
+            min-width: 88px;
+            text-align: center;
+            font-size: 14.5px;
+            cursor: pointer;
+            font-family: inherit;
+            color: #3C434C;
+            transition: all .15s ease;
+        }
+        .chip:hover { border-color: #3C5A78; color: #3C5A78; }
+        .chip.active { background: #3C5A78; border-color: #3C5A78; color: #fff; font-weight: 600; }
+
+        .pay-methods { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .pay-item {
+            border: 1px solid #DDD8CE; border-radius: 10px;
+            padding: 12px 14px; cursor: pointer;
+            display: flex; align-items: center; gap: 10px;
+            font-size: 14px; background: #FDFCFA;
+            transition: all .15s ease;
+        }
+        .pay-item i { font-size: 19px; }
+        .pay-item.active { border-width: 2px; padding: 11px 13px; font-weight: 600; background: #fff; }
+
+        .modal-actions { display: flex; gap: 10px; margin-top: 22px; }
+        .modal-actions .btn { flex: 1; padding: 12px; font-size: 15px; }
+        .switch-mode { text-align: center; margin-top: 16px; font-size: 13.5px; color: #6B7077; }
+        .switch-mode a { color: #3C5A78; cursor: pointer; font-weight: 500; text-decoration: none; }
+
+        .form-error {
+            display: none;
+            background: #FBF3F2;
+            border: 1px solid #E7CFCB;
+            color: #B4574E;
+            border-radius: 8px;
+            padding: 10px 13px;
+            font-size: 13.5px;
+            margin-bottom: 15px;
+        }
+        .form-error.show { display: block; }
+
+        /* 订单面板 */
+        .order-head {
+            display: flex; justify-content: space-between; align-items: baseline;
+            margin-bottom: 18px;
+        }
+        .order-head .amount { font-family: 'Playfair Display', serif; font-size: 34px; font-weight: 700; }
+        .order-head .amount small { font-size: 16px; color: #6B7077; font-weight: 400; }
+        .kv { display: flex; justify-content: space-between; font-size: 13.5px; padding: 7px 0; border-bottom: 1px dashed #F0EDE7; }
+        .kv:last-child { border-bottom: none; }
+        .kv .k { color: #6B7077; }
+        .kv .v { color: #1E2227; font-weight: 500; text-align: right; }
+
+        .qr-zone { text-align: center; padding: 18px 0 6px; }
+        .qr-frame {
+            display: inline-block;
+            padding: 12px;
+            border: 2px solid #E7E3DA;
+            border-radius: 12px;
+            background: #fff;
+            transition: border-color .2s ease;
+        }
+        .qr-frame img { width: 196px; height: 196px; display: block; }
+        .qr-tip { font-size: 13px; color: #6B7077; margin-top: 10px; }
+
+        .verify-steps { display: none; padding: 8px 0 4px; }
+        .verify-steps.show { display: block; }
+        .v-step {
+            display: flex; align-items: center; gap: 10px;
+            font-size: 13.5px; color: #9AA0A8; padding: 6px 2px;
+        }
+        .v-step .dot {
+            width: 20px; height: 20px; border-radius: 50%;
+            border: 2px solid #DDD8CE; flex: none;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 10px; color: #fff;
+        }
+        .v-step.doing { color: #3C5A78; }
+        .v-step.doing .dot { border-color: #3C5A78; border-top-color: transparent; animation: spin .8s linear infinite; }
+        .v-step.done { color: #2E7D4F; }
+        .v-step.done .dot { background: #2E7D4F; border-color: #2E7D4F; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        .success-box { display: none; text-align: center; padding: 6px 0 2px; }
+        .success-box.show { display: block; animation: fadeIn .3s ease; }
+        .success-box .ok-icon {
+            width: 58px; height: 58px; border-radius: 50%;
+            background: #E8F3EC; color: #2E7D4F;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 26px; margin: 4px auto 14px;
+        }
+        .success-box .no-label { font-size: 13px; color: #6B7077; margin-bottom: 8px; }
+        .final-no {
+            display: inline-flex; align-items: center; gap: 10px;
+            background: #F7F5F1; border: 1px solid #E7E3DA;
+            border-radius: 10px; padding: 12px 18px;
+            font-family: Consolas, monospace; font-size: 17px; font-weight: 600;
+            color: #1E2227; letter-spacing: .4px;
+        }
+        .final-no button {
+            border: none; background: none; cursor: pointer;
+            color: #3C5A78; font-size: 14px;
+        }
+        .success-box .after { font-size: 12.5px; color: #9AA0A8; margin-top: 12px; }
+
+        .hidden { display: none !important; }
+        footer.page-footer { text-align: center; color: #9AA0A8; font-size: 13px; padding: 0 0 40px; }
+
+        @media (max-width: 640px) {
+            .topbar { padding: 0 16px; }
+            .brand span { display: none; }
+            .hero h2 { font-size: 32px; }
+            .stat-row { grid-template-columns: repeat(2, 1fr); }
+            .table-scroll { overflow-x: auto; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="topbar">
+    <div class="brand">
+        <div class="brand-icon"><i class="fa-solid fa-wallet"></i></div>
+        <div>
+            <h1>{{ config.site_name }}</h1>
+            <span>{{ config.site_subtitle }}</span>
+        </div>
+    </div>
+    <div class="nav">
+        <button class="nav-btn active" data-view="recharge" onclick="switchView('recharge')">
+            <i class="fa-solid fa-bolt"></i>充值
+        </button>
+        <button class="nav-btn" data-view="lottery" onclick="switchView('lottery')">
+            <i class="fa-solid fa-dice"></i>返利抽奖
+        </button>
+        <button class="nav-btn" data-view="orders" onclick="switchView('orders')">
+            <i class="fa-solid fa-receipt"></i>历史订单 <span class="badge hidden" id="badge-orders">0</span>
+        </button>
+        <button class="nav-btn" data-view="coupons" onclick="switchView('coupons')">
+            <i class="fa-solid fa-ticket"></i>优惠券记录 <span class="badge hidden" id="badge-coupons">0</span>
+        </button>
+    </div>
+    <div class="user-box" id="user-box"></div>
+</div>
+
+<div class="page">
+
+    <!-- ===== 视图1：充值 ===== -->
+    <section class="view active" id="view-recharge">
+        <div class="hero">
+            <div class="eyebrow"><i class="fa-solid fa-gift"></i> 充值返利 · 官方通道</div>
+            <h2>{{ config.site_name }}</h2>
+            <p class="page-text">{{ config.page_text }}</p>
+
+            <div class="hero-actions">
+                <div class="rebate-banner" id="hero-rebate">
+                    <i class="fa-solid fa-chart-line"></i>
+                    当前专属返利比例 <b id="hero-rebate-rate">—</b>，充值即按比例返利
+                </div>
+
+                <button class="btn btn-primary btn-recharge" onclick="onRechargeClick()">
+                    <i class="fa-solid fa-bolt"></i> 立即充值
+                </button>
+
+                {% if config.lottery.enabled %}
+                <button class="btn btn-lottery" onclick="openLottery()">
+                    <span><i class="fa-solid fa-dice spark"></i> {{ config.lottery.button_text }}</span>
+                </button>
+                {% endif %}
+            </div>
+
+            <div class="hint">支付完成后请点击「验证订单」，验证通过即生成订单编号</div>
+            <div class="methods">
+                {% for m in config.pay_methods %}
+                <span><i class="fa-brands {% if m.key == 'alipay' %}fa-alipay{% else %}fa-weixin{% endif %}" style="color: {{ m.color }}"></i>{{ m.name }}</span>
+                {% endfor %}
+            </div>
+        </div>
+    </section>
+
+    <!-- ===== 视图：返利抽奖 ===== -->
+    <section class="view" id="view-lottery">
+        <div class="lottery-head">
+            <div class="eyebrow"><i class="fa-solid fa-dice"></i> 充值返利抽奖</div>
+            <h2>{{ config.lottery.title }}</h2>
+            <p>{{ config.lottery.subtitle }}<br>{{ config.lottery.hint }}</p>
+        </div>
+
+        <div class="wheel-stage">
+            <div class="wheel-pointer"></div>
+            <div class="wheel-ring" id="wheel-ring"></div>
+            <button class="wheel-hub" id="wheel-hub" onclick="startDraw()">
+                <i class="fa-solid fa-play"></i>
+                <span id="hub-text">开始抽奖</span>
+            </button>
+        </div>
+
+        <div class="lottery-result" id="lottery-result"></div>
+
+        <div class="draw-records">
+            <div class="t"><i class="fa-solid fa-clock-rotate-left"></i>我的抽奖记录</div>
+            <div class="sub">每次抽中的比例都会成为你的专属返利比例，充值时自动生效</div>
+            <div class="draw-records-box" id="draw-records-box"></div>
+        </div>
+
+        <div class="back-row">
+            <button class="btn btn-ghost" onclick="switchView('recharge')"><i class="fa-solid fa-arrow-left"></i>返回充值</button>
+        </div>
+    </section>
+
+    <!-- ===== 视图2：历史订单 ===== -->
+    <section class="view" id="view-orders">
+        <div class="stat-row" id="stat-row"></div>
+        <div class="panel">
+            <div class="panel-title"><i class="fa-solid fa-receipt"></i>历史订单</div>
+            <div class="panel-sub">充值成功后生成的订单编号可在这里查询</div>
+            <div class="table-scroll" id="orders-table"></div>
+        </div>
+    </section>
+
+    <!-- ===== 视图3：优惠券记录 ===== -->
+    <section class="view" id="view-coupons">
+        <div class="panel">
+            <div class="panel-title"><i class="fa-solid fa-ticket"></i>优惠券记录</div>
+            <div class="panel-sub">商户发放到你账号的优惠券记录，可在充值时选择使用</div>
+            <div id="coupons-list"></div>
+        </div>
+    </section>
+
+    <footer class="page-footer" style="margin-top:40px;">
+        <p>© 2026 {{ config.site_name }} · {{ config.merchant_name }}</p>
+    </footer>
+</div>
+
+<!-- ===== 弹窗：登录 / 注册 ===== -->
+<div class="modal-mask" id="mask-auth">
+    <div class="modal-wrap">
+        <div class="modal">
+            <button class="close-x" onclick="closeModal('mask-auth')"><i class="fa-solid fa-xmark"></i></button>
+
+            <!-- 登录 -->
+            <div id="auth-login">
+                <h3>登录账号</h3>
+                <p class="sub">充值前请先登录，订单将归属当前账号</p>
+                <div class="form-error" id="login-error"></div>
+                <div class="field">
+                    <label>账号</label>
+                    <input type="text" id="login-username" placeholder="请输入账号" autocomplete="username">
+                </div>
+                <div class="field">
+                    <label>密码</label>
+                    <input type="password" id="login-password" placeholder="请输入密码" autocomplete="current-password">
+                </div>
+                <div class="modal-actions">
+                    <button class="btn btn-primary" id="btn-login" onclick="doLogin()"><i class="fa-solid fa-right-to-bracket"></i>登录并继续充值</button>
+                </div>
+                <div class="switch-mode">还没有账号？<a onclick="showAuth('register')">立即注册</a></div>
+            </div>
+
+            <!-- 注册 -->
+            <div id="auth-register" class="hidden">
+                <h3>注册账号</h3>
+                <p class="sub">注册成功后自动登录，并发放商户欢迎优惠券</p>
+                <div class="form-error" id="register-error"></div>
+                <div class="field">
+                    <label>账号</label>
+                    <input type="text" id="reg-username" placeholder="2-20 位字母、数字、下划线或中文" autocomplete="username">
+                </div>
+                <div class="field">
+                    <label>密码</label>
+                    <input type="password" id="reg-password" placeholder="至少 6 位" autocomplete="new-password">
+                </div>
+                <div class="field">
+                    <label>确认密码</label>
+                    <input type="password" id="reg-password2" placeholder="再次输入密码" autocomplete="new-password">
+                </div>
+                <div class="modal-actions">
+                    <button class="btn btn-primary" id="btn-register" onclick="doRegister()"><i class="fa-solid fa-user-plus"></i>注册并继续充值</button>
+                </div>
+                <div class="switch-mode">已有账号？<a onclick="showAuth('login')">直接登录</a></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ===== 弹窗：确认充值（金额 / 优惠券 / 支付方式） ===== -->
+<div class="modal-mask" id="mask-amount">
+    <div class="modal-wrap">
+        <div class="modal">
+            <button class="close-x" onclick="closeModal('mask-amount')"><i class="fa-solid fa-xmark"></i></button>
+            <h3>选择充值金额</h3>
+            <p class="sub">确认金额与支付方式后生成订单</p>
+            <div class="form-error" id="amount-error"></div>
+
+            <div class="field">
+                <label>充值金额（元）</label>
+                <div class="amount-chips" id="amount-chips"></div>
+                <input type="number" id="amount-input" min="1" step="0.01"
+                       value="{{ config.default_amount }}"
+                       oninput="updateRebatePreview()"
+                       style="margin-top:10px;" placeholder="或输入自定义金额">
+                <div class="rebate-banner" id="rebate-preview" style="margin-top:12px;"></div>
+            </div>
+
+            <div class="field">
+                <label>优惠券（可选）</label>
+                <select id="coupon-select" onchange="updateRebatePreview()"><option value="">不使用优惠券</option></select>
+            </div>
+
+            <div class="field">
+                <label>支付方式</label>
+                <div class="pay-methods" id="pay-methods"></div>
+            </div>
+
+            <div class="modal-actions">
+                <button class="btn btn-primary" id="btn-create-order" onclick="createOrder()"><i class="fa-solid fa-qrcode"></i>生成订单并出示收款码</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ===== 弹窗：订单 / 收款码 / 验证 ===== -->
+<div class="modal-mask" id="mask-order">
+    <div class="modal-wrap">
+        <div class="modal wide" id="order-modal-body"></div>
+    </div>
+</div>
+
+<div class="confetti-layer" id="confetti-layer"></div>
+
+<script>
+const CFG = {{ config|tojson }};
+let ME = { logged_in: false };
+let currentOrder = null;      // 当前订单
+let currentMethod = CFG.pay_methods[0].key;
+let couponsCache = [];
+let pendingRecharge = false;  // 登录后是否继续充值流程
+let pendingLottery = false;   // 登录后是否进入抽奖页
+let wheelRotation = 0;        // 转盘累计角度
+let spinning = false;
+
+// ================== 基础 ==================
+async function api(url, opts = {}) {
+    const res = await fetch(url, {
+        headers: { 'Content-Type': 'application/json' },
+        ...opts,
+    });
+    let data = {};
+    try { data = await res.json(); } catch (e) {}
+    if (!res.ok) {
+        const err = new Error(data.error || `请求失败 (${res.status})`);
+        err.need_login = !!data.need_login;
+        err.status = res.status;
+        throw err;
+    }
+    return data;
+}
+
+function money(n) {
+    const v = Number(n || 0);
+    return '¥' + (Number.isInteger(v) ? v : v.toFixed(2));
+}
+
+function fmtTime(s) { return s || '—'; }
+
+function statusTag(s) {
+    const map = {
+        '已支付': 'tag-paid', '待支付': 'tag-wait',
+        '已取消': 'tag-cancel', '已过期': 'tag-expired',
+        '未使用': 'tag-unused', '已使用': 'tag-used',
+    };
+    return `<span class="tag ${map[s] || 'tag-cancel'}">${s}</span>`;
+}
+
+function openModal(id) { document.getElementById(id).classList.add('show'); }
+function closeModal(id) { document.getElementById(id).classList.remove('show'); }
+
+function showError(id, msg) {
+    const el = document.getElementById(id);
+    el.textContent = msg;
+    el.classList.add('show');
+}
+function hideError(id) { document.getElementById(id).classList.remove('show'); }
+
+// ================== 顶栏 / 登录态 ==================
+function renderUserBox() {
+    const box = document.getElementById('user-box');
+    if (ME.logged_in) {
+        box.innerHTML = `
+            <div class="user-chip"><i class="fa-solid fa-user"></i>${ME.username}</div>
+            <button class="btn btn-ghost" onclick="doLogout()"><i class="fa-solid fa-right-from-bracket"></i>退出</button>`;
+    } else {
+        box.innerHTML = `
+            <button class="btn btn-ghost" onclick="onRechargeClick()">登录 / 注册</button>`;
+    }
+}
+
+function renderBadges() {
+    const bo = document.getElementById('badge-orders');
+    const bc = document.getElementById('badge-coupons');
+    if (ME.logged_in && ME.order_count > 0) { bo.textContent = ME.order_count; bo.classList.remove('hidden'); }
+    else bo.classList.add('hidden');
+    const unused = couponsCache.filter(c => c.status === '未使用').length;
+    if (ME.logged_in && couponsCache.length > 0) { bc.textContent = couponsCache.length; bc.classList.remove('hidden'); }
+    else bc.classList.add('hidden');
+}
+
+function unit() { return (CFG.lottery && CFG.lottery.unit) || '%'; }
+function num2(v) { return (Math.round(Number(v || 0) * 100) / 100).toFixed(2); }
+
+// 返利比例展示（首页横幅）
+function renderRebateBanner() {
+    const el = document.getElementById('hero-rebate');
+    const rateEl = document.getElementById('hero-rebate-rate');
+    if (el && ME.logged_in && Number(ME.rebate_rate || 0) > 0) {
+        rateEl.textContent = ME.rebate_rate + unit();
+        el.classList.add('show');
+    } else if (el) {
+        el.classList.remove('show');
+    }
+    const hub = document.getElementById('wheel-hub');
+    if (hub && document.getElementById('hub-text')) {
+        hub.classList.toggle('disabled', spinning);
+        document.getElementById('hub-text').textContent = spinning ? '抽奖中' : '开始抽奖';
+    }
+}
+
+async function refreshMe() {
+    try {
+        ME = await api('/api/me');
+        if (ME.logged_in) {
+            try {
+                const c = await api('/api/coupons');
+                couponsCache = c.coupons;
+            } catch (e) { couponsCache = []; }
+        } else {
+            couponsCache = [];
+        }
+    } catch (e) {
+        ME = { logged_in: false };
+        couponsCache = [];
+    }
+    renderUserBox();
+    renderBadges();
+    renderRebateBanner();
+}
+
+async function doLogout() {
+    await api('/api/logout', { method: 'POST' });
+    ME = { logged_in: false };
+    couponsCache = [];
+    renderUserBox(); renderBadges();
+    switchView('recharge');
+}
+
+// ================== 登录 / 注册 ==================
+function showAuth(mode) {
+    ['login-error', 'register-error'].forEach(hideError);
+    document.getElementById('auth-login').classList.toggle('hidden', mode !== 'login');
+    document.getElementById('auth-register').classList.toggle('hidden', mode !== 'register');
+}
+
+function onRechargeClick() {
+    if (!ME.logged_in) {
+        pendingRecharge = true;
+        showAuth('login');
+        openModal('mask-auth');
+        setTimeout(() => document.getElementById('login-username').focus(), 60);
+        return;
+    }
+    openAmountPanel();
+}
+
+// 登录/注册成功后的续接动作：接着充值 or 接着抽奖
+function afterAuth() {
+    if (pendingRecharge) {
+        pendingRecharge = false;
+        openAmountPanel();
+    } else if (pendingLottery) {
+        pendingLottery = false;
+        switchView('lottery');
+        setTimeout(startDraw, 380);
+    } else {
+        switchView('recharge');
+    }
+}
+
+async function doLogin() {
+    hideError('login-error');
+    const username = document.getElementById('login-username').value.trim();
+    const password = document.getElementById('login-password').value;
+    if (!username || !password) return showError('login-error', '请输入账号和密码');
+    const btn = document.getElementById('btn-login');
+    btn.disabled = true;
+    try {
+        await api('/api/login', { method: 'POST', body: JSON.stringify({ username, password }) });
+        closeModal('mask-auth');
+        await refreshMe();
+        afterAuth();
+    } catch (e) {
+        showError('login-error', e.message);
+    } finally { btn.disabled = false; }
+}
+
+async function doRegister() {
+    hideError('register-error');
+    const username = document.getElementById('reg-username').value.trim();
+    const password = document.getElementById('reg-password').value;
+    const password2 = document.getElementById('reg-password2').value;
+    if (!username || !password) return showError('register-error', '请输入账号和密码');
+    if (password !== password2) return showError('register-error', '两次输入的密码不一致');
+    const btn = document.getElementById('btn-register');
+    btn.disabled = true;
+    try {
+        await api('/api/register', { method: 'POST', body: JSON.stringify({ username, password }) });
+        closeModal('mask-auth');
+        await refreshMe();
+        afterAuth();
+    } catch (e) {
+        showError('register-error', e.message);
+    } finally { btn.disabled = false; }
+}
+
+// ================== 充值面板 ==================
+function openAmountPanel() {
+    hideError('amount-error');
+    renderAmountChips();
+    renderPayMethods();
+    renderCouponSelect();
+    updateRebatePreview();
+    openModal('mask-amount');
+}
+
+// 预计返利 / 预计到账预览
+function updateRebatePreview() {
+    const el = document.getElementById('rebate-preview');
+    if (!el) return;
+    const rate = Number(ME.rebate_rate || 0);
+    const amount = parseFloat(document.getElementById('amount-input').value) || 0;
+
+    const code = document.getElementById('coupon-select').value;
+    let bonus = 0;
+    if (code) {
+        const c = couponsCache.find(x => x.code === code);
+        if (c && amount >= Number(c.threshold)) bonus = Number(c.amount);
+    }
+
+    if (!(rate > 0) && !(bonus > 0) || amount <= 0) {
+        el.classList.remove('show');
+        return;
+    }
+    const rebate = amount * rate / 100;
+    const credited = amount + bonus + rebate;
+    el.innerHTML = `<i class="fa-solid fa-chart-line"></i>返利比例 <b>${rate}${unit()}</b>`
+        + `　预计返利 <b>¥${num2(rebate)}</b>`
+        + (bonus > 0 ? `　优惠券赠送 <b>¥${num2(bonus)}</b>` : '')
+        + `　共到账 <b>¥${num2(credited)}</b>`;
+    el.classList.add('show');
+}
+
+function renderAmountChips() {
+    const wrap = document.getElementById('amount-chips');
+    const opts = CFG.amount_options || [];
+    wrap.innerHTML = opts.map(a =>
+        `<button class="chip ${Number(document.getElementById('amount-input').value) === Number(a) ? 'active' : ''}" onclick="pickAmount(${a}, this)">${a} 元</button>`
+    ).join('');
+}
+
+function pickAmount(v, el) {
+    document.getElementById('amount-input').value = v;
+    document.querySelectorAll('#amount-chips .chip').forEach(c => c.classList.remove('active'));
+    el.classList.add('active');
+    updateRebatePreview();
+}
+
+function renderPayMethods() {
+    const wrap = document.getElementById('pay-methods');
+    wrap.innerHTML = CFG.pay_methods.map(m => `
+        <div class="pay-item ${m.key === currentMethod ? 'active' : ''}"
+             style="${m.key === currentMethod ? `border-color:${m.color};color:${m.color}` : ''}"
+             onclick="pickMethod('${m.key}')">
+            <i class="fa-brands ${m.key === 'alipay' ? 'fa-alipay' : 'fa-weixin'}" style="color:${m.color}"></i>${m.name}
+        </div>`).join('');
+}
+
+function pickMethod(key) { currentMethod = key; renderPayMethods(); }
+
+async function renderCouponSelect() {
+    const sel = document.getElementById('coupon-select');
+    try {
+        const c = await api('/api/coupons');
+        couponsCache = c.coupons;
+        renderBadges();
+    } catch (e) { couponsCache = []; }
+    const usable = couponsCache.filter(c => c.status === '未使用');
+    if (!usable.length) {
+        sel.innerHTML = '<option value="">暂无可用优惠券</option>';
+        updateRebatePreview();
+        return;
+    }
+    sel.innerHTML = '<option value="">不使用优惠券</option>' +
+        usable.map(c => `<option value="${c.code}">${c.title} · 赠${money(c.amount)}（满${c.threshold}可用）</option>`).join('');
+    updateRebatePreview();
+}
+async function createOrder() {
+    hideError('amount-error');
+    const amount = parseFloat(document.getElementById('amount-input').value);
+    if (!amount || amount <= 0) return showError('amount-error', '请输入有效的充值金额');
+    const coupon_code = document.getElementById('coupon-select').value;
+
+    const btn = document.getElementById('btn-create-order');
+    btn.disabled = true;
+    try {
+        const data = await api('/api/orders', {
+            method: 'POST',
+            body: JSON.stringify({ amount, method: currentMethod, coupon_code }),
+        });
+        closeModal('mask-amount');
+        currentOrder = data.order;
+        showOrderPanel(data.order, data.method);
+        await refreshMe();
+    } catch (e) {
+        if (e.need_login) { closeModal('mask-amount'); onRechargeClick(); return; }
+        showError('amount-error', e.message);
+    } finally { btn.disabled = false; }
+}
+
+// ================== 订单面板 ==================
+function methodOf(key) { return CFG.pay_methods.find(m => m.key === key) || CFG.pay_methods[0]; }
+
+function showOrderPanel(order, method) {
+    currentOrder = order;
+    const m = method || methodOf(order.method);
+    document.getElementById('order-modal-body').innerHTML = `
+        <button class="close-x" onclick="closeModal('mask-order')"><i class="fa-solid fa-xmark"></i></button>
+        <h3>订单支付</h3>
+        <p class="sub">请使用 ${m.name} 扫码支付，支付完成后点击「验证订单」</p>
+
+        <div class="order-head">
+            <div>
+                <div class="amount">${money(order.payable)} <small>应付</small></div>
+                ${(order.bonus > 0 || order.rebate_amount > 0) ? `<div style="font-size:12.5px;color:#2E7D4F;margin-top:3px;">
+                    ${order.bonus > 0 ? `<i class="fa-solid fa-gift"></i> 优惠券赠送 ${money(order.bonus)}　` : ''}
+                    ${order.rebate_amount > 0 ? `<i class="fa-solid fa-chart-line"></i> 返利 ${order.rebate_rate}% = ${money(order.rebate_amount)}` : ''}
+                </div>` : ''}
+            </div>
+            ${statusTag(order.status)}
+        </div>
+
+        <div class="qr-zone" id="qr-zone">
+            <div class="qr-frame" id="qr-frame" style="border-color:${m.color}55">
+                <img src="/static/${m.qr}" alt="${m.name}收款码">
+            </div>
+            <div class="qr-tip"><i class="fa-solid fa-mobile-screen"></i> ${m.tip}</div>
+            <div style="display:flex;gap:8px;justify-content:center;margin-top:12px;" id="method-switch">
+                ${CFG.pay_methods.map(x => `
+                    <button class="btn ${x.key === m.key ? 'btn-primary' : 'btn-ghost'}"
+                            style="padding:7px 16px;font-size:13px;"
+                            onclick="switchMethod('${x.key}')">
+                        <i class="fa-brands ${x.key === 'alipay' ? 'fa-alipay' : 'fa-weixin'}"></i>${x.name}
+                    </button>`).join('')}
+            </div>
+        </div>
+
+        <div style="margin-top:16px;">
+            <div class="kv"><span class="k">预订单号</span><span class="v mono">${order.draft_no}</span></div>
+            <div class="kv"><span class="k">充值金额</span><span class="v">${money(order.amount)}</span></div>
+            <div class="kv"><span class="k">返利比例</span><span class="v">${order.rebate_rate > 0 ? `${order.rebate_rate}%` : '<span class="muted">未抽奖，无返利</span>'}</span></div>
+            <div class="kv"><span class="k">返利金额</span><span class="v" style="color:#C4791B">${money(order.rebate_amount)}</span></div>
+            ${order.bonus > 0 ? `<div class="kv"><span class="k">优惠券赠送</span><span class="v" style="color:#2E7D4F">${money(order.bonus)}</span></div>` : ''}
+            <div class="kv"><span class="k">验证后到账</span><span class="v"><b>${money(order.credited)}</b></span></div>
+            <div class="kv"><span class="k">支付方式</span><span class="v">${order.method_name}</span></div>
+            ${order.coupon_code ? `<div class="kv"><span class="k">使用优惠券</span><span class="v mono">${order.coupon_code}</span></div>` : ''}
+        </div>
+
+        <div class="verify-steps" id="verify-steps"></div>
+
+        <div class="success-box" id="success-box"></div>
+
+        <div class="modal-actions" id="order-actions">
+            <button class="btn btn-ghost" onclick="cancelOrder()">取消订单</button>
+            <button class="btn btn-primary" id="btn-verify" onclick="startVerify()"><i class="fa-solid fa-circle-check"></i>我已完成支付，点击验证</button>
+        </div>
+    `;
+    openModal('mask-order');
+}
+
+async function switchMethod(key) {
+    if (!currentOrder || currentOrder.method === key) return;
+    try {
+        const data = await api(`/api/orders/${currentOrder.order_id}/method`, {
+            method: 'POST', body: JSON.stringify({ method: key }),
+        });
+        showOrderPanel(data.order, data.method);
+    } catch (e) { alert(e.message); }
+}
+
+async function cancelOrder() {
+    if (!currentOrder) return;
+    if (!confirm('确定取消该订单吗？')) return;
+    try {
+        await api(`/api/orders/${currentOrder.order_id}/cancel`, { method: 'POST' });
+        closeModal('mask-order');
+        await refreshMe();
+    } catch (e) { alert(e.message); }
+}
+
+async function startVerify() {
+    if (!currentOrder) return;
+    const stepsEl = document.getElementById('verify-steps');
+    const btn = document.getElementById('btn-verify');
+    const actions = document.getElementById('order-actions');
+
+    btn.disabled = true;
+    document.getElementById('method-switch').classList.add('hidden');
+    stepsEl.classList.add('show');
+    actions.classList.add('hidden');
+
+    const steps = CFG.verify_steps && CFG.verify_steps.length
+        ? CFG.verify_steps : ['正在连接支付网关…', '正在核对订单流水…', '正在确认到账金额…'];
+    const per = Math.max(400, Math.round((CFG.verify_seconds || 3) * 1000 / steps.length));
+
+    const nodes = steps.map(s => {
+        const div = document.createElement('div');
+        div.className = 'v-step';
+        div.innerHTML = `<span class="dot"></span><span>${s}</span>`;
+        stepsEl.appendChild(div);
+        return div;
+    });
+
+    for (const node of nodes) {
+        node.classList.add('doing');
+        await new Promise(r => setTimeout(r, per));
+        node.classList.remove('doing');
+        node.classList.add('done');
+        node.querySelector('.dot').innerHTML = '<i class="fa-solid fa-check"></i>';
+    }
+
+    try {
+        const data = await api(`/api/orders/${currentOrder.order_id}/verify`, { method: 'POST' });
+        currentOrder = data.order;
+        showSuccess(data.order);
+        await refreshMe();
+    } catch (e) {
+        stepsEl.classList.remove('show');
+        actions.classList.remove('hidden');
+        document.getElementById('method-switch').classList.remove('hidden');
+        btn.disabled = false;
+        alert(e.message);
+    }
+}
+
+function showSuccess(order) {
+    const box = document.getElementById('success-box');
+    document.getElementById('qr-zone').classList.add('hidden');
+    document.getElementById('verify-steps').classList.remove('show');
+    document.getElementById('order-actions').classList.add('hidden');
+
+    box.innerHTML = `
+        <div class="ok-icon"><i class="fa-solid fa-check"></i></div>
+        <div style="font-family:'Playfair Display',serif;font-size:20px;font-weight:600;margin-bottom:6px;">充值成功</div>
+        <div style="font-size:13.5px;color:#6B7077;margin-bottom:6px;">
+            共到账 <b style="color:#1E2227;font-size:16px;">${money(order.credited)}</b>
+        </div>
+        ${(order.bonus > 0 || order.rebate_amount > 0) ? `
+        <div style="font-size:12.5px;color:#8A6413;margin-bottom:16px;">
+            充值 ${money(order.amount)}
+            ${order.rebate_amount > 0 ? ` + 返利 ${order.rebate_rate}% ${money(order.rebate_amount)}` : ''}
+            ${order.bonus > 0 ? ` + 优惠券赠送 ${money(order.bonus)}` : ''}
+        </div>` : ''}
+        <div class="no-label">订单编号</div>
+        <div class="final-no">
+            <span id="final-no-text">${order.final_no}</span>
+            <button onclick="copyFinalNo()" title="复制"><i class="fa-regular fa-copy"></i></button>
+        </div>
+        <div class="after">可在「历史订单」中随时查询该笔订单</div>
+        <div class="modal-actions" style="max-width:280px;margin:22px auto 0;">
+            <button class="btn btn-ghost" onclick="closeModal('mask-order');switchView('recharge')">完成</button>
+            <button class="btn btn-primary" onclick="closeModal('mask-order');switchView('orders')"><i class="fa-solid fa-receipt"></i>查看历史订单</button>
+        </div>
+    `;
+    box.classList.add('show');
+}
+
+function copyFinalNo() {
+    const text = document.getElementById('final-no-text').textContent;
+    navigator.clipboard.writeText(text).then(() => {}, () => {});
+}
+
+// ================== 视图切换 ==================
+function switchView(name) {
+    document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+    document.getElementById('view-' + name).classList.add('active');
+    document.querySelectorAll('.nav-btn').forEach(b =>
+        b.classList.toggle('active', b.dataset.view === name));
+
+    if (name === 'orders') renderOrders();
+    if (name === 'coupons') renderCoupons();
+    if (name === 'recharge') refreshMe();
+    if (name === 'lottery') { ensureWheel(); renderLotteryRecords(); renderRebateBanner(); }
+}
+
+// ================== 返利抽奖 ==================
+function openLottery() { switchView('lottery'); }
+
+// 极坐标 → SVG 坐标（角度以正上方为 0°，顺时针递增）
+function polar(cx, cy, r, angleDeg) {
+    const t = (angleDeg - 90) * Math.PI / 180;
+    return { x: cx + r * Math.cos(t), y: cy + r * Math.sin(t) };
+}
+
+// 绘制转盘：1% ~ max_rate% 等分扇区，外观完全一致（不暴露内部只出 5% 以上）
+function ensureWheel() {
+    const ring = document.getElementById('wheel-ring');
+    if (!ring || ring.dataset.built === '1') return;
+
+    const L = CFG.lottery || {};
+    const max = Number(L.max_rate || 10);
+    const unitText = L.unit || '%';
+    const values = [];
+    for (let v = max; v >= 1; v--) values.push(v);   // 顺时针由大到小，视觉更均衡
+    const n = values.length;
+    const seg = 360 / n;
+    const cx = 180, cy = 180, r = 175, rText = 116;
+
+    let svg = '<svg viewBox="0 0 360 360">';
+    values.forEach((v, i) => {
+        const a1 = i * seg, a2 = (i + 1) * seg;
+        const p1 = polar(cx, cy, r, a1), p2 = polar(cx, cy, r, a2);
+        const fill = i % 2 === 0 ? '#FFFFFF' : '#F4F1EB';
+        svg += `<path d="M ${cx} ${cy} L ${p1.x.toFixed(2)} ${p1.y.toFixed(2)} `
+             + `A ${r} ${r} 0 0 1 ${p2.x.toFixed(2)} ${p2.y.toFixed(2)} Z" `
+             + `fill="${fill}" stroke="#E7E3DA" stroke-width="1"/>`;
+        const mid = a1 + seg / 2;
+        const tp = polar(cx, cy, rText, mid);
+        svg += `<text x="${tp.x.toFixed(2)}" y="${tp.y.toFixed(2)}" fill="#1E2227" `
+             + `font-size="19" font-weight="600" font-family="Inter, sans-serif" `
+             + `text-anchor="middle" dominant-baseline="middle" `
+             + `transform="rotate(${mid.toFixed(2)} ${tp.x.toFixed(2)} ${tp.y.toFixed(2)})">`
+             + `${v}${unitText}</text>`;
+    });
+    svg += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="#D8D3C8" stroke-width="2"/></svg>`;
+    ring.innerHTML = svg;
+    ring.dataset.built = '1';
+}
+
+function wheelValueCount() { return Number((CFG.lottery || {}).max_rate || 10); }
+
+async function startDraw() {
+    const L = CFG.lottery || {};
+    if (spinning) return;
+
+    if (!ME.logged_in) {
+        pendingLottery = true;
+        showAuth('login');
+        openModal('mask-auth');
+        setTimeout(() => document.getElementById('login-username').focus(), 60);
+        return;
+    }
+
+    ensureWheel();
+    spinning = true;
+    renderRebateBanner();
+    document.getElementById('lottery-result').classList.remove('show');
+
+    // 结果由服务端决定（内部只在 min_rate 以上取值）
+    let data;
+    try {
+        data = await api('/api/lottery/draw', { method: 'POST' });
+    } catch (e) {
+        spinning = false;
+        renderRebateBanner();
+        if (e.need_login) { pendingLottery = true; showAuth('login'); openModal('mask-auth'); }
+        else alert(e.message);
+        return;
+    }
+
+    const percent = Number(data.percent);
+    const max = wheelValueCount();
+    const seg = 360 / max;
+    // 扇区：顺时针第 0 个是 max%，故值为 v 的扇区索引 = max - v
+    const idx = max - percent;
+    const segCenter = idx * seg + seg / 2;
+
+    const ring = document.getElementById('wheel-ring');
+    const dur = Number(L.spin_seconds || 4.5);
+    const spins = Number(L.extra_spins || 5);
+
+    // 让该扇区中心最终停在正上方指针处
+    const wantMod = ((360 - segCenter) % 360 + 360) % 360;
+    const curMod = ((wheelRotation % 360) + 360) % 360;
+    const delta = (wantMod - curMod + 360) % 360;
+    const jitter = (Math.random() - 0.5) * seg * 0.55;   // 落点轻微偏移，更真实
+
+    wheelRotation += 360 * spins + delta + jitter;
+
+    ring.classList.add('spinning');
+    ring.style.transition = `transform ${dur}s cubic-bezier(.13,.66,.06,1)`;
+    void ring.offsetWidth;                                // 触发重排，保证动画生效
+    ring.style.transform = `rotate(${wheelRotation}deg)`;
+
+    await new Promise(resolve => setTimeout(resolve, dur * 1000 + 160));
+
+    ring.classList.remove('spinning');
+    spinning = false;
+    showLotteryResult(percent);
+    await refreshMe();
+    renderLotteryRecords();
+}
+
+function showLotteryResult(percent) {
+    const box = document.getElementById('lottery-result');
+    box.innerHTML = `
+        <div class="result-card">
+            <div class="cong"><i class="fa-solid fa-gift"></i> 恭喜你抽中返利比例</div>
+            <div class="result-rate">${percent}${unit()}</div>
+            <div class="desc">
+                该比例已成为你的专属返利比例，每次充值都按这个比例返利到账<br>
+                充得越多，返得越多
+            </div>
+            <button class="btn btn-primary" onclick="onRechargeClick()">
+                <i class="fa-solid fa-bolt"></i> 去充值，立刻拿返利
+            </button>
+        </div>`;
+    box.classList.add('show');
+    fireConfetti();
+    renderRebateBanner();
+}
+
+function fireConfetti() {
+    const layer = document.getElementById('confetti-layer');
+    if (!layer) return;
+    const colors = ['#E8B44A', '#D8912F', '#C4791B', '#3C5A78', '#2E7D4F', '#C0392B'];
+    for (let i = 0; i < 48; i++) {
+        const s = document.createElement('span');
+        s.className = 'confetti';
+        s.style.left = (Math.random() * 100) + 'vw';
+        s.style.background = colors[Math.floor(Math.random() * colors.length)];
+        s.style.width = (6 + Math.random() * 6) + 'px';
+        s.style.height = (10 + Math.random() * 10) + 'px';
+        s.style.animationDuration = (1.9 + Math.random() * 1.7) + 's';
+        s.style.animationDelay = (Math.random() * 0.5) + 's';
+        layer.appendChild(s);
+        setTimeout(() => s.remove(), 4400);
+    }
+}
+
+async function renderLotteryRecords() {
+    const box = document.getElementById('draw-records-box');
+    if (!box) return;
+    if (!ME.logged_in) {
+        box.innerHTML = `<div class="empty" style="padding:38px 0;"><i class="fa-solid fa-lock"></i>登录后可查看抽奖记录</div>`;
+        return;
+    }
+    try {
+        const data = await api('/api/lottery/records');
+        if (!data.records.length) {
+            box.innerHTML = `<div class="empty" style="padding:38px 0;"><i class="fa-solid fa-dice"></i>还没有抽奖记录，转一转试试</div>`;
+            return;
+        }
+        const total = data.records.length;
+        box.innerHTML = data.records.map((r, i) => `
+            <div class="draw-record">
+                <span>
+                    <span class="muted mono">#${String(total - i).padStart(2, '0')}</span>
+                    &nbsp;抽中返利 <span class="rate">${r.percent}${unit()}</span>
+                </span>
+                <span class="muted">${r.created_at}</span>
+            </div>`).join('');
+    } catch (e) {
+        box.innerHTML = `<div class="empty" style="padding:38px 0;">${e.message}</div>`;
+    }
+}
+
+// ================== 历史订单 ==================
+async function renderOrders() {
+    const wrap = document.getElementById('orders-table');
+    const statRow = document.getElementById('stat-row');
+    try {
+        const data = await api('/api/orders');
+        const orders = data.orders;
+        try { ME = await api('/api/me'); } catch (e) {}
+        renderBadges();
+
+        const paid = orders.filter(o => o.status === '已支付');
+        statRow.innerHTML = `
+            <div class="stat-card"><div class="k">累计充值</div><div class="v">${money(ME.total_amount || 0)}</div></div>
+            <div class="stat-card"><div class="k">累计返利</div><div class="v" style="color:#C4791B">${money(ME.total_rebate || 0)}</div></div>
+            <div class="stat-card"><div class="k">优惠券赠送</div><div class="v" style="color:#2E7D4F">${money(ME.total_bonus || 0)}</div></div>
+            <div class="stat-card"><div class="k">成功订单</div><div class="v">${ME.paid_count || 0} <small>/ ${ME.order_count || 0} 笔</small></div></div>`;
+
+        if (!orders.length) {
+            wrap.innerHTML = `<div class="empty"><i class="fa-regular fa-file-lines"></i>暂无订单，去首页完成一笔充值吧</div>`;
+            return;
+        }
+
+        wrap.innerHTML = `
+            <table class="tbl">
+                <thead><tr>
+                    <th>订单编号</th><th>充值金额</th><th>优惠券赠送</th><th>返利</th><th>到账</th><th>状态</th><th>时间</th>
+                </tr></thead>
+                <tbody>
+                ${orders.map(o => `
+                    <tr>
+                        <td>
+                            <div class="mono">${o.final_no || o.draft_no}</div>
+                            <div class="muted" style="font-size:11.5px;margin-top:2px;">
+                                ${o.final_no ? o.method_name : '待支付（预订单号） · ' + o.method_name}
+                            </div>
+                        </td>
+                        <td><b>${money(o.amount)}</b></td>
+                        <td>${o.bonus > 0 ? `<span style="color:#2E7D4F">${money(o.bonus)}</span>` : '<span class="muted">—</span>'}</td>
+                        <td>${o.rebate_amount > 0
+                            ? `<span style="color:#C4791B">${money(o.rebate_amount)}</span><div class="muted" style="font-size:11.5px;">${o.rebate_rate}%</div>`
+                            : '<span class="muted">—</span>'}</td>
+                        <td>${money(o.credited)}</td>
+                        <td>${statusTag(o.status)}</td>
+                        <td class="muted" style="font-size:12px;line-height:1.6;">
+                            ${fmtTime(o.created_at)}<br>${o.paid_at ? '付：' + fmtTime(o.paid_at) : ''}
+                        </td>
+                    </tr>`).join('')}
+                </tbody>
+            </table>`;
+    } catch (e) {
+        if (e.need_login) {
+            ME = { logged_in: false };
+            renderUserBox();
+            wrap.innerHTML = `<div class="empty"><i class="fa-solid fa-lock"></i>请先登录后查看历史订单</div>`;
+            statRow.innerHTML = '';
+        } else {
+            wrap.innerHTML = `<div class="empty">${e.message}</div>`;
+        }
+    }
+}
+
+// ================== 优惠券记录 ==================
+async function renderCoupons() {
+    const wrap = document.getElementById('coupons-list');
+    try {
+        const data = await api('/api/coupons');
+        couponsCache = data.coupons;
+        renderBadges();
+        if (!couponsCache.length) {
+            wrap.innerHTML = `<div class="empty"><i class="fa-solid fa-ticket"></i>暂无优惠券记录</div>`;
+            return;
+        }
+        wrap.innerHTML = `<div class="coupon-grid">
+            ${couponsCache.map(c => `
+                <div class="coupon-card ${c.status !== '未使用' ? 'used' : ''}">
+                    <div class="coupon-left">
+                        <div class="num"><small>¥</small>${c.amount}</div>
+                        <div class="cond">满 ${c.threshold} 可用</div>
+                    </div>
+                    <div class="coupon-body">
+                        <div class="t">${c.title} ${statusTag(c.status)}</div>
+                        <div class="meta">
+                            券码：<span class="mono">${c.code}</span><br>
+                            发放商户：${c.granted_by || '—'}<br>
+                            发放时间：${fmtTime(c.granted_at)}<br>
+                            有效期至：${fmtTime(c.expire_at)}
+                            ${c.note ? `<br>说明：${c.note}` : ''}
+                        </div>
+                    </div>
+                </div>`).join('')}
+        </div>`;
+    } catch (e) {
+        if (e.need_login) {
+            ME = { logged_in: false };
+            renderUserBox();
+            wrap.innerHTML = `<div class="empty"><i class="fa-solid fa-lock"></i>请先登录后查看优惠券记录</div>`;
+        } else {
+            wrap.innerHTML = `<div class="empty">${e.message}</div>`;
+        }
+    }
+}
+
+// ================== 初始化 ==================
+refreshMe();
+</script>
+</body>
+</html>

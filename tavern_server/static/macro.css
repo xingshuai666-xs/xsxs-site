@@ -1,0 +1,592 @@
+/* 政策事件页 —— 只做「卡片 + 时间线」，没有图表。
+   跟汇金/增减持共用 style.css 的色板（--panel / --border / --accent / --muted）。
+   红绿只在「多 / 空」这两个徽标上用（A 股习惯：多=红、空=绿），
+   分数、类型标签一律走蓝灰，避免整页看起来像涨跌榜。
+   卡片上没有 A/B 徽标：档位已经由分数表达，标两遍只会多占一列。 */
+
+:root {
+  --mz-a: #3f4bb8;           /* A 级：官方动作 */
+  --mz-a-soft: #eef0ff;
+  --mz-b: #8a8f98;           /* B 级：人事礼节 */
+  --mz-b-soft: #f2f3f5;
+  --mz-warn: #a35c00;
+  --mz-warn-soft: #fdf4e4;
+  --mz-bull: #c0392b;        /* 多 / 利多 */
+  --mz-bull-soft: #fdeeec;
+  --mz-bear: #0e8a54;        /* 空 / 利空 */
+  --mz-bear-soft: #e9f6f0;
+  --mz-num: "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+}
+
+/* ---------------------------------------------------------------- 头部 */
+
+.mz-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin: 10px 0 18px;
+}
+
+.mz-head h1 {
+  margin: 0 0 6px;
+  font-size: 25px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+}
+
+.mz-ver {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--border);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 400;
+  vertical-align: 3px;
+  font-variant-numeric: tabular-nums;
+}
+
+.mz-head .hint {
+  margin: 0;
+  max-width: 640px;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--muted);
+}
+
+.mz-head-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  font-size: 12.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.mz-head-side b { color: var(--text); font-weight: 600; }
+
+/* ---------------------------------------------------------------- 四张小卡 */
+
+.mz-cards {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  margin-bottom: 22px;
+}
+
+.mz-card {
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.mz-k {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.mz-v {
+  font-family: var(--mz-num);
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.mz-v-sm { font-size: 15px; font-weight: 600; }
+.mz-v.is-bad { color: var(--mz-warn); }
+
+.mz-k2 {
+  font-size: 11.5px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------------------------------------------------------------- 分区 */
+
+.mz-sec { margin-bottom: 26px; }
+
+.mz-sec-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.mz-sec-head h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.mz-sec-sub {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.mz-tools {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px 12px;
+}
+
+.mz-chk {
+  font-size: 12.5px;
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  user-select: none;
+}
+
+/* 政策类型：下拉框（原来是一排 chips，选项一多就换行把标题挤下去） */
+.mz-type {
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--text);
+  font-size: 12.5px;
+  font-family: inherit;
+  cursor: pointer;
+}
+.mz-type:hover { border-color: var(--accent); }
+.mz-type:focus { outline: none; border-color: var(--accent); }
+
+/* 单日视图：‹ 日期 ›，只在有内容时给「回到今天」 */
+.mz-daypick {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.mz-day-step {
+  font: inherit;
+  font-size: 14px;
+  line-height: 1;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--panel);
+  color: var(--muted);
+  cursor: pointer;
+}
+.mz-day-step:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+.mz-day-step:disabled { opacity: .4; cursor: default; }
+
+.mz-date {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12.5px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.mz-date input {
+  font: inherit;
+  font-size: 12.5px;
+  padding: 4px 7px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--panel);
+  color: var(--text);
+  cursor: pointer;
+}
+.mz-date input:hover { border-color: var(--accent); }
+.mz-date input:focus { outline: none; border-color: var(--accent); }
+/* 搜索时日期不生效：禁用比「看着能点但没反应」诚实 */
+.mz-date input:disabled {
+  opacity: .45;
+  cursor: not-allowed;
+  border-color: var(--border);
+}
+
+.mz-date-clear {
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1;
+  padding: 6px 9px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.mz-date-clear:hover { border-color: var(--accent); color: var(--accent); }
+.mz-search {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.mz-search input {
+  font: inherit;
+  font-size: 12.5px;
+  width: 168px;
+  padding: 6px 26px 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--text);
+  transition: border-color .15s, width .15s;
+}
+.mz-search input::placeholder { color: var(--muted); opacity: .85; }
+.mz-search input:hover { border-color: var(--accent); }
+.mz-search input:focus {
+  outline: none;
+  border-color: var(--accent);
+  width: 220px;
+}
+.mz-search input::-webkit-search-cancel-button { display: none; }
+
+.mz-search button {
+  position: absolute;
+  right: 5px;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: var(--border);
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+.mz-search button:hover { background: var(--accent); color: #fff; }
+
+/* 搜到几条：说清是「整个保留期」的结论，不是「今天没有」 */
+.mz-search-note {
+  margin: 0 0 10px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+/* 事件右上角的 AI 分。数字看着小，但它是排序依据，悬停有理由 */
+.mz-sc {
+  font-family: var(--mz-num);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  padding: 3px 6px;
+  border-radius: 5px;
+  letter-spacing: .2px;
+}
+
+.mz-sc.t3 { background: var(--mz-a); color: #fff; }
+.mz-sc.t2 { background: var(--accent-soft); color: var(--accent); }
+.mz-sc.t1 { background: var(--mz-b-soft); color: var(--muted); }
+
+/* 多 / 空 / 中：只出现在 >=80 分的要闻上。
+   多=红、空=绿（A 股习惯，跟汇金那页一致），中=灰，不抢眼。 */
+.mz-dir {
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  padding: 3px 6px;
+  border-radius: 5px;
+  letter-spacing: .3px;
+}
+.mz-dir.d-b { background: var(--mz-bull-soft); color: var(--mz-bull); }
+.mz-dir.d-r { background: var(--mz-bear-soft); color: var(--mz-bear); }
+.mz-dir.d-f { background: var(--mz-b-soft); color: var(--muted); }
+
+/* ---------------------------------------------------------------- 发布日历 */
+
+.mz-cal {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+  overflow: hidden;
+}
+
+.mz-cal-row {
+  display: grid;
+  grid-template-columns: 52px 1fr auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 14px;
+  font-size: 13.5px;
+  border-top: 1px solid var(--border);
+}
+
+.mz-cal-row:first-child { border-top: none; }
+
+.mz-cal-time {
+  font-family: var(--mz-num);
+  font-size: 12.5px;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.mz-cal-ev { color: var(--text); min-width: 0; }
+
+.mz-cal-src {
+  font-size: 11.5px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.mz-cal-badge {
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  white-space: nowrap;
+  background: var(--mz-b-soft);
+  color: var(--muted);
+}
+
+.mz-cal-row.is-done .mz-cal-badge { background: var(--mz-a-soft); color: var(--mz-a); }
+.mz-cal-row.is-done .mz-cal-ev { color: var(--muted); }
+.mz-cal-row.is-pending .mz-cal-badge { background: var(--mz-warn-soft); color: var(--mz-warn); }
+.mz-cal-row.is-watch .mz-cal-ev { color: var(--muted); }
+.mz-cal-row.is-watch .mz-cal-time { color: var(--muted); }
+
+/* ---------------------------------------------------------------- AI 早读 */
+
+.mz-ai {
+  padding: 16px 18px 6px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+
+.mz-ai .mz-sec-head { margin-bottom: 4px; }
+
+.mz-select {
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--panel);
+  color: var(--text);
+  font-size: 12.5px;
+  font-family: inherit;
+}
+
+/* 早读的日期下拉靠右；类型下拉在工具栏里跟队，不能也靠右 */
+.mz-ai .mz-select { margin-left: auto; }
+
+.mz-ai-meta {
+  margin: 4px 0 10px;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.mz-ai-body p {
+  margin: 0 0 11px;
+  font-size: 14.5px;
+  line-height: 1.9;
+  color: var(--text);
+}
+
+/* 第一段是结论。必须是直接子元素 —— 别把嵌套的 <p> 一起染了 */
+.mz-ai-body > p:first-of-type {
+  color: #1e3f66;
+  font-weight: 600;
+}
+
+/* 空状态：说明「为什么没生成」，别让读者以为坏了 */
+.mz-ai-body p.mz-ai-empty {
+  margin: 2px 0 10px;
+  font-size: 13px;
+  line-height: 1.8;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+/* ---------------------------------------------------------------- 事件卡片 */
+
+.mz-feed { display: flex; flex-direction: column; gap: 8px; }
+
+.mz-day {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 10px 0 2px;
+  font-size: 12.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.mz-day:first-child { margin-top: 0; }
+
+.mz-day-n {
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--border);
+  font-size: 11px;
+}
+
+/* 卡片不再有左侧的 A/B 徽标：档位已经由分数表达，同一个信息标两遍只会多占一列 */
+.mz-ev {
+  padding: 11px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+
+.mz-ev-main { min-width: 0; }
+
+/* 标题与「类型 + 多空」同一行：徽标靠右，标题占满剩下的宽度还能换行 */
+.mz-ev-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.mz-ev-side {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-top: 3px;
+  white-space: nowrap;
+}
+
+.mz-ev-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 3px;
+}
+
+.mz-src {
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--mz-a-soft);
+  color: var(--mz-a);
+  font-size: 11px;
+}
+
+.mz-ev.t1 .mz-src { background: var(--mz-b-soft); color: var(--muted); }
+
+.mz-time {
+  font-family: var(--mz-num);
+  font-size: 11.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.mz-tag {
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: #eef1f5;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.mz-title {
+  display: block;
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 14.5px;
+  line-height: 1.6;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+a.mz-title:hover { color: var(--accent); text-decoration: underline; }
+
+.mz-ev.t1 .mz-title { color: var(--muted); font-size: 14px; }
+
+.mz-impact {
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.mz-empty {
+  padding: 26px 16px;
+  text-align: center;
+  font-size: 13.5px;
+  color: var(--muted);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+
+/* ---------------------------------------------------------------- 读法说明 */
+
+.mz-help {
+  padding: 16px 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+
+.mz-help h3 {
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.mz-help ul {
+  margin: 0;
+  padding-left: 20px;
+  font-size: 13px;
+  line-height: 1.85;
+  color: var(--muted);
+}
+
+.mz-help b { color: var(--text); font-weight: 600; }
+
+/* ---------------------------------------------------------------- 窄屏 */
+
+@media (max-width: 720px) {
+  .mz-head h1 { font-size: 21px; }
+  .mz-head-side { align-items: flex-start; }
+  .mz-cards { grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  .mz-v { font-size: 20px; }
+  .mz-v-sm { font-size: 14px; }
+  .mz-tools { width: 100%; margin-left: 0; justify-content: space-between; }
+  .mz-sec-head { gap: 6px; }
+  .mz-sec-sub { display: none; }
+
+  .mz-cal-row {
+    grid-template-columns: 46px 1fr auto;
+    row-gap: 2px;
+    padding: 9px 12px;
+    font-size: 13px;
+  }
+
+  .mz-cal-src {
+    grid-column: 2;
+    grid-row: 2;
+  }
+
+  .mz-cal-badge { grid-column: 3; grid-row: 1 / span 2; }
+
+  .mz-ai { padding: 13px 13px 4px; }
+  .mz-ai-body p { font-size: 14px; line-height: 1.85; }
+  .mz-ai .mz-sec-head .mz-select { width: 100%; margin-left: 0; }
+
+  .mz-ev { padding: 10px 12px; }
+  .mz-ev-row { gap: 8px; }
+  .mz-title { font-size: 14px; }
+}

@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% block title %}选一个入口 · {{ site_title }}{% endblock %}
+
+{% block body %}
+<div class="gate-head">
+  <h1>今天想做什么？</h1>
+  <p class="hint">三个入口，各有各的用处 —— 一个陪你演，一个带你学，一个看数据。</p>
+</div>
+
+<div class="gates">
+  <a class="gate" href="/tavern">
+    <div class="gate-top gate-top-tavern">
+      {# 手绘 SVG：一只酒碗。不用 emoji —— 形状、字重、颜色在不同系统上不可控。 #}
+      <svg width="64" height="64" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+        <path d="M12 22h40c0 14-7 24-20 24S12 36 12 22z"
+              fill="#efe7fb" stroke="#5b4a9e" stroke-width="3" stroke-linejoin="round"/>
+        <path d="M14 26c8 4 28 4 36 0" stroke="#5b4a9e" stroke-width="2" stroke-opacity=".4"/>
+        <path d="M26 44v8M38 44v8M20 52h24" stroke="#5b4a9e" stroke-width="3"
+              stroke-linecap="round"/>
+        <path d="M46 26c5 0 8-3 8-6" stroke="#5b4a9e" stroke-width="3" stroke-linecap="round"/>
+      </svg>
+    </div>
+    <div class="gate-body">
+      <h2>酒馆</h2>
+      <p class="gate-desc">
+        一群角色，想跟谁聊跟谁聊。没有课本，没有进度，也不用交作业 ——
+        聊到哪算哪，聊崩了重开一局。
+      </p>
+      <div class="gate-meta">
+        <span class="chip-mini">{{ char_count }} 个角色</span>
+        <span class="chip-mini">角色扮演</span>
+        <span class="chip-mini">纯语音</span>
+      </div>
+      <span class="gate-go">进去 →</span>
+    </div>
+  </a>
+
+  <a class="gate" href="/study">
+    <div class="gate-top gate-top-study">
+      {# 手绘 SVG：一本摊开的书。 #}
+      <svg width="64" height="64" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+        <path d="M8 18c8-4 16-4 24 2v30c-8-6-16-6-24-2z"
+              fill="#fdeed4" stroke="#b03621" stroke-width="3" stroke-linejoin="round"/>
+        <path d="M56 18c-8-4-16-4-24 2v30c8-6 16-6 24-2z"
+              fill="#fffdf7" stroke="#b03621" stroke-width="3" stroke-linejoin="round"/>
+        <path d="M15 24c4-1 8-1 12 1M15 32c4-1 8-1 12 1M37 25c4-2 8-2 12-1M37 33c4-2 8-2 12-1"
+              stroke="#b03621" stroke-width="2" stroke-opacity=".45" stroke-linecap="round"/>
+      </svg>
+    </div>
+    <div class="gate-body">
+      <h2>学堂</h2>
+      <p class="gate-desc">
+        先生带你读一本书。一次只讲一句，讲完一句才走下一句，学到哪都替你记着，
+        下次进来接着上。没有自定义角色 —— 这里只有先生和你。
+      </p>
+      <div class="gate-meta">
+        {% for b in books %}
+        <span class="chip-mini">《{{ b.title }}》 · {{ b.unit_count }} 句</span>
+        {% endfor %}
+        <span class="chip-mini">有进度</span>
+      </div>
+      <span class="gate-go">进去 →</span>
+    </div>
+  </a>
+
+  <a class="gate" href="/stock">
+    <div class="gate-top gate-top-stock">
+      {# 手绘 SVG：一上一下两根箭头。向上=增持（红），向下=减持（绿），跟页面里的配色一致。 #}
+      <svg width="64" height="64" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+        <path d="M20 52V26" stroke="#c0392b" stroke-width="4" stroke-linecap="round"/>
+        <path d="M12 34l8-9 8 9" stroke="#c0392b" stroke-width="4"
+              stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M44 12v26" stroke="#0e8a54" stroke-width="4" stroke-linecap="round"/>
+        <path d="M36 30l8 9 8-9" stroke="#0e8a54" stroke-width="4"
+              stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M8 58h48" stroke="#9aa3ad" stroke-width="3" stroke-linecap="round"/>
+      </svg>
+    </div>
+    <div class="gate-body">
+      <h2>增持减持</h2>
+      <p class="gate-desc">
+        最近一个月，大股东和董监高在买什么、卖什么。按公告日排好，
+        每天早八点自动更新一份，也能自己点一下现抓。
+      </p>
+      <div class="gate-meta">
+        <span class="chip-mini">最近 30 天</span>
+        <span class="chip-mini">每天 8:00 更新</span>
+      </div>
+      <span class="gate-go">去看 →</span>
+    </div>
+  </a>
+</div>
+
+<div class="gate-foot hint">
+  三边共用同一套后台。学堂的先生不会跑到酒馆里，酒馆的角色也不会来给你上课；
+  增持减持那页是纯数据，不掺角色扮演。
+</div>
+{% endblock %}

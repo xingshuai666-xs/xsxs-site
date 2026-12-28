@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#fff8ec">
+<title>学堂 · {{ site_title }}</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='study.css') }}">
+</head>
+<body class="study-page">
+
+<!--
+  孩子的首页：一屏，一个问题，几位历史人物，一个按钮。
+
+  这里不做「课程表」，做「找谁说话」：
+  「今天想跟谁聊天？」→ 点头像换人（默认孔子）→ 他一开口就是个冷知识
+  （孔子：我可是个大力士）→ 聊着聊着，那句话就讲进去了。
+
+  没有 hero 文案、没有参数表、没有书架墙、没有说明文字 ——
+  那些都是给大人看的，全部搬到 /parents。右上角只留「家长看看」。
+-->
+<main class="s-stage">
+
+  <div class="s-corner">
+    <a class="s-tiny" href="/parents">家长看看</a>
+  </div>
+  <span class="s-seal" aria-hidden="true">學</span>
+
+  <h1 class="s-title">今天想跟谁聊天？</h1>
+
+  <div class="s-people" id="people" role="tablist" aria-label="选一位历史人物"></div>
+
+  <div class="s-teacher" id="teacher" data-face="kong">
+    <svg viewBox="0 0 360 380" role="img" aria-label="一位古装先生，正在等学生坐下">
+      <defs>
+        <radialGradient id="s-halo" cx="50%" cy="42%" r="58%">
+          <stop offset="0%" stop-color="#ffe6a8"/>
+          <stop offset="70%" stop-color="#ffeec4" stop-opacity=".55"/>
+          <stop offset="100%" stop-color="#ffeec4" stop-opacity="0"/>
+        </radialGradient>
+      </defs>
+
+      <!-- 暖光 -->
+      <circle class="s-halo" cx="180" cy="176" r="164" fill="url(#s-halo)"/>
+      <circle cx="180" cy="172" r="146" fill="#ffe9bb" opacity=".55"/>
+
+      <!-- 袍子（颜色随人物变，见 study.css 的 data-face 规则） -->
+      <path class="robe" d="M58 380c6-78 52-120 122-120s116 42 122 120z"
+            fill="#3f6b58" stroke="#27483c" stroke-width="5" stroke-linejoin="round"/>
+      <path class="collar" d="M146 262l34 58 34-58" fill="#fbf6ea" stroke="#27483c" stroke-width="4.5"
+            stroke-linejoin="round"/>
+      <path d="M180 320v58" stroke="#27483c" stroke-width="3" stroke-opacity=".28"/>
+
+      <!-- 脖子 -->
+      <path d="M152 222h56v42c0 12-56 12-56 0z" fill="#eec295"/>
+
+      <!-- 头 -->
+      <ellipse cx="180" cy="158" rx="74" ry="78" fill="#fadcb6" stroke="#c9a271" stroke-width="5"/>
+
+      <!-- 耳朵 -->
+      <ellipse cx="106" cy="168" rx="11" ry="17" fill="#f2cba1" stroke="#c9a271" stroke-width="4"/>
+      <ellipse cx="254" cy="168" rx="11" ry="17" fill="#f2cba1" stroke="#c9a271" stroke-width="4"/>
+
+      <!-- 发与眉：同一张脸，按人物换发型。孔 = 白发作髻，孟 = 黑发方巾，
+           老 = 白发长眉，庄 = 黑发松散，师 = 自选主题那位先生。 -->
+      <g class="f-kong">
+        <path d="M108 138C104 86 138 60 180 60s76 26 72 78c-8-32-32-46-72-46s-64 14-72 46z"
+              fill="#f8f3ea" stroke="#d9d1c0" stroke-width="4" stroke-linejoin="round"/>
+        <circle cx="180" cy="56" r="23" fill="#f8f3ea" stroke="#d9d1c0" stroke-width="4"/>
+        <path d="M138 138q16-11 31-2M191 136q15-9 31 2"
+              stroke="#efe8da" stroke-width="9" stroke-linecap="round" fill="none"/>
+      </g>
+
+      <g class="f-meng">
+        <path d="M110 130c-2-42 24-66 70-66s72 24 70 66c-10-30-34-42-70-42s-60 12-70 42z"
+              fill="#332d26" stroke="#221d18" stroke-width="4" stroke-linejoin="round"/>
+        <rect x="140" y="40" width="80" height="28" rx="11" fill="#3a332c" stroke="#221d18" stroke-width="4"/>
+        <rect x="112" y="64" width="136" height="24" rx="9" fill="#3a332c" stroke="#221d18" stroke-width="4"/>
+        <path d="M138 139q17-8 32-1M190 138q15-7 32 1"
+              stroke="#2b2520" stroke-width="8" stroke-linecap="round" fill="none"/>
+      </g>
+
+      <g class="f-lao">
+        <path d="M106 140c-4-46 26-72 74-72s78 26 74 72c-8-36-34-52-74-52s-66 16-74 52z"
+              fill="#f4f1e8" stroke="#d9d1c0" stroke-width="4" stroke-linejoin="round"/>
+        <path d="M105 150c-3 20-2 40 5 56M255 150c3 20 2 40-5 56"
+              stroke="#f4f1e8" stroke-width="13" stroke-linecap="round" fill="none"/>
+        <path d="M132 143q22-15 40-5M188 138q18-10 40 5"
+              stroke="#efe8da" stroke-width="10" stroke-linecap="round" fill="none"/>
+      </g>
+
+      <g class="f-zhuang">
+        <path d="M108 136c-2-44 26-68 72-68s74 24 72 68c-8-32-32-46-72-46s-64 14-72 46z"
+              fill="#3a332c" stroke="#28221d" stroke-width="4" stroke-linejoin="round"/>
+        <path d="M113 148q-9 26-1 46M247 148q9 26 1 46"
+              stroke="#3a332c" stroke-width="10" stroke-linecap="round" fill="none"/>
+        <path d="M136 141q16-9 32-1M192 140q16-8 32 1"
+              stroke="#2f2a25" stroke-width="8" stroke-linecap="round" fill="none"/>
+      </g>
+
+      <g class="f-shi">
+        <path d="M110 132c-2-42 24-66 70-66s72 24 70 66c-10-30-34-42-70-42s-60 12-70 42z"
+              fill="#4a4038" stroke="#332b24" stroke-width="4" stroke-linejoin="round"/>
+        <path d="M120 78c0-14 26-24 60-24s60 10 60 24z"
+              fill="#574b41" stroke="#332b24" stroke-width="4" stroke-linejoin="round"/>
+        <path d="M138 140q17-9 32-1M190 139q15-8 32 1"
+              stroke="#3b322a" stroke-width="8" stroke-linecap="round" fill="none"/>
+      </g>
+
+      <!-- 眼睛（会眨） -->
+      <g class="s-eyes">
+        <ellipse cx="154" cy="170" rx="8.5" ry="10.5" fill="#332d26"/>
+        <ellipse cx="206" cy="170" rx="8.5" ry="10.5" fill="#332d26"/>
+        <circle cx="157" cy="166" r="2.8" fill="#fff"/>
+        <circle cx="209" cy="166" r="2.8" fill="#fff"/>
+      </g>
+
+      <!-- 腮红 -->
+      <circle cx="128" cy="188" r="13" fill="#f2a48b" opacity=".4"/>
+      <circle cx="232" cy="188" r="13" fill="#f2a48b" opacity=".4"/>
+
+      <!-- 鼻子 -->
+      <path d="M180 176q-6 13 2 16" stroke="#d8a97a" stroke-width="4"
+            stroke-linecap="round" fill="none"/>
+
+      <!-- 笑嘴 -->
+      <path d="M164 200q16 14 32 0" stroke="#b5765a" stroke-width="5"
+            stroke-linecap="round" fill="none"/>
+
+      <!-- 须（画在嘴之后，才压得住下巴） -->
+      <g class="f-kong">
+        <path d="M136 210c0 26 18 44 44 44s44-18 44-44c-12 12-28 18-44 18s-32-6-44-18z"
+              fill="#f8f3ea" stroke="#d9d1c0" stroke-width="4" stroke-linejoin="round"/>
+      </g>
+      <g class="f-meng">
+        <path d="M148 208c0 20 14 32 32 32s32-12 32-32c-10 9-20 13-32 13s-22-4-32-13z"
+              fill="#332d26" stroke="#221d18" stroke-width="3.5" stroke-linejoin="round" opacity=".92"/>
+      </g>
+      <g class="f-lao">
+        <path d="M140 206c-3 42 16 70 40 70s43-28 40-70c-10 15-26 21-40 21s-30-6-40-21z"
+              fill="#f4f1e8" stroke="#d9d1c0" stroke-width="4" stroke-linejoin="round"/>
+      </g>
+      <g class="f-zhuang">
+        <path d="M156 193q11 8 22 1M204 193q-11 8-22 1"
+              stroke="#3a332c" stroke-width="5" stroke-linecap="round" fill="none"/>
+      </g>
+      <g class="f-shi">
+        <path d="M165 212c0 20 6 34 15 34s15-14 15-34c-6 8-10 10-15 10s-9-2-15-10z"
+              fill="#4a4038" stroke="#332b24" stroke-width="3.5" stroke-linejoin="round"/>
+      </g>
+    </svg>
+  </div>
+
+  <div class="s-say">
+    <p id="sayText">我是孔丘。</p>
+  </div>
+
+  <button class="s-go" id="goBtn" type="button" disabled>正在翻开书…</button>
+
+</main>
+
+<!-- ------------------------------------------------ 自选主题 -->
+<div class="s-shelf" id="shelf" hidden>
+  <div class="s-shelf-in" role="dialog" aria-modal="true" aria-labelledby="shelfTitle">
+    <div class="s-shelf-top">
+      <h2 id="shelfTitle">想聊点别的？</h2>
+      <button class="s-x" id="closeBtn" type="button" aria-label="关上">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"
+             stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+
+    <form class="s-ask" id="askForm">
+      <label for="askInput">说一个词就行，现场备一册</label>
+      <div class="s-ask-row">
+        <input id="askInput" type="text" maxlength="20" autocomplete="off"
+               placeholder="唐诗、恐龙、二十四节气…">
+        <button type="submit" id="askBtn">备一册</button>
+      </div>
+      <p class="s-ask-hint" id="askHint">要翻一会儿书，大概半分钟。</p>
+    </form>
+  </div>
+</div>
+
+<script>
+const BOOKS = {{ books | tojson }};
+const STORE_KEY = 'study.book';
+const FACE = { '孔': 'kong', '孟': 'meng', '老': 'lao', '庄': 'zhuang', '师': 'shi' };
+
+const $say = document.getElementById('sayText');
+const $go = document.getElementById('goBtn');
+const $teacher = document.getElementById('teacher');
+const $people = document.getElementById('people');
+const $shelf = document.getElementById('shelf');
+const $askForm = document.getElementById('askForm');
+const $askInput = document.getElementById('askInput');
+const $askBtn = document.getElementById('askBtn');
+const $askHint = document.getElementById('askHint');
+
+let BOOK = null;
+let TOTAL = 4;
+let open = null;            // 这本书还没学完的那一节
+
+function esc(s) {
+  const d = document.createElement('div');
+  d.textContent = s == null ? '' : s;
+  return d.innerHTML;
+}
+
+function pickBook() {
+  if (!BOOKS.length) return null;
+  let id = null;
+  try { id = localStorage.getItem(STORE_KEY); } catch (e) {}
+  return BOOKS.find(function (b) { return b.id === id; }) || BOOKS[0];
+}
+
+function castOf(book) {
+  return (book && book.cast && book.cast[0]) || {};
+}
+
+/* 人物条：孔孟老庄四张脸 + 一个「+」自定义。
+   这里就是「今天想跟谁聊天」的答案 —— 换人不叫「换书」，叫「换个人」。 */
+function paintPeople() {
+  $people.innerHTML = '';
+  BOOKS.forEach(function (b) {
+    const cast = castOf(b);
+    const el = document.createElement('button');
+    el.type = 'button';
+    el.className = 's-person' + (BOOK && b.id === BOOK.id ? ' on' : '');
+    el.setAttribute('role', 'tab');
+    el.setAttribute('aria-selected', BOOK && b.id === BOOK.id ? 'true' : 'false');
+    el.setAttribute('aria-label', cast.name || b.title);
+    el.innerHTML = '<span class="s-person-ava">' + esc(cast.avatar || '书') + '</span>';
+    el.addEventListener('click', function () {
+      if (BOOK && b.id === BOOK.id) return;
+      setBook(b.id);
+    });
+    $people.appendChild(el);
+  });
+
+  // 「+」：想聊别的主题，现场备一册
+  const more = document.createElement('button');
+  more.type = 'button';
+  more.className = 's-person s-person-more';
+  more.setAttribute('aria-label', '自定义：说一个想聊的主题');
+  more.innerHTML = '<span class="s-person-ava">'
+    + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"'
+    + ' stroke-linecap="round" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg>'
+    + '</span>';
+  more.addEventListener('click', openShelf);
+  $people.appendChild(more);
+}
+
+function paint() {
+  if (!BOOK) {
+    $say.textContent = '书架还空着，等先生来了再说。';
+    $go.textContent = '还没有书';
+    $go.disabled = true;
+    return;
+  }
+  const cast = castOf(BOOK);
+  const name = cast.name || '先生';
+  $teacher.setAttribute('data-face', FACE[cast.avatar] || 'kong');
+  TOTAL = BOOK.unit_count || (BOOK.units || []).length || 4;
+  paintPeople();
+
+  // 首页只让他开口招呼一句，不摆进度也不复述上次的句子 —— 那是课程表的事。
+  $say.textContent = cast.hello || '我是' + name + '。今天想聊点什么？';
+  $go.textContent = '开始跟' + name + '聊天';
+  $go.disabled = false;
+}
+
+/* 有没有这本书没上完的课 */
+async function loadOpen() {
+  open = null;
+  if (!BOOK) return;
+  try {
+    const r = await fetch('/api/conversations?mode=study');
+    const list = await r.json();
+    if (Array.isArray(list)) {
+      open = list.find(function (c) {
+        return c.study && c.study.book === BOOK.id && !c.study.done;
+      }) || null;
+    }
+  } catch (e) { /* 没有历史就从头开始 */ }
+}
+
+async function setBook(id, quiet) {
+  const b = BOOKS.find(function (x) { return x.id === id; });
+  if (!b) return;
+  BOOK = b;
+  try { localStorage.setItem(STORE_KEY, id); } catch (e) {}
+  paint();
+  if (!quiet) { $go.disabled = true; $go.textContent = '正在翻开书…'; }
+  await loadOpen();
+  paint();
+}
+
+$go.addEventListener('click', async function () {
+  if (!BOOK) return;
+  const cast = castOf(BOOK);
+  const keep = open;
+  $go.disabled = true;
+  $go.textContent = '正在翻开书…';
+  try {
+    if (keep && keep.id) {
+      location.href = '/chat/' + encodeURIComponent(keep.character_id)
+                    + '?conv=' + encodeURIComponent(keep.id);
+      return;
+    }
+    const r = await fetch('/api/study/start', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({book_id: BOOK.id, cast_id: cast.id})
+    });
+    const d = await r.json().catch(function () { return {}; });
+    if (!r.ok) { $go.textContent = '没打开，点一下再试'; $go.disabled = false; return; }
+    location.href = '/chat/' + encodeURIComponent(d.character.id)
+                  + '?conv=' + encodeURIComponent(d.conversation.id);
+  } catch (e) {
+    $go.textContent = '网络不太好，再点一下';
+    $go.disabled = false;
+  }
+});
+
+/* ---------------- 自选主题 ---------------- */
+
+function openShelf() {
+  $shelf.hidden = false;
+  document.body.classList.add('s-locked');
+  setTimeout(function () { try { $askInput.focus(); } catch (e) {} }, 80);
+}
+function closeShelf() {
+  $shelf.hidden = true;
+  document.body.classList.remove('s-locked');
+  $askHint.textContent = '要翻一会儿书，大概半分钟。';
+}
+
+document.getElementById('closeBtn').addEventListener('click', closeShelf);
+$shelf.addEventListener('click', function (e) { if (e.target === $shelf) closeShelf(); });
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape' && !$shelf.hidden) closeShelf();
+});
+
+const PREP_SAY = [
+  '正在翻书…',
+  '在找最好懂的那一句…',
+  '在写要问你的问题…',
+  '快好了，再等一下…'
+];
+
+$askForm.addEventListener('submit', async function (e) {
+  e.preventDefault();
+  const topic = $askInput.value.trim();
+  if (topic.length < 2) { $askHint.textContent = '多说两个字吧，比如「唐诗」'; return; }
+  $askBtn.disabled = true;
+  $askBtn.textContent = '备课中…';
+  $askHint.classList.add('busy');
+  let i = 0;
+  $askHint.textContent = PREP_SAY[0];
+  const timer = setInterval(function () {
+    i = Math.min(i + 1, PREP_SAY.length - 1);
+    $askHint.textContent = PREP_SAY[i];
+  }, 7000);
+
+  try {
+    const r = await fetch('/api/study/custom', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({topic: topic})
+    });
+    const d = await r.json().catch(function () { return {}; });
+    if (!r.ok || !d.book) {
+      $askHint.textContent = d.error || '没备好，换个说法再试一次';
+      return;
+    }
+    if (!BOOKS.some(function (b) { return b.id === d.book.id; })) BOOKS.push(d.book);
+    $askInput.value = '';
+    closeShelf();
+    setBook(d.book.id);
+  } catch (err) {
+    $askHint.textContent = '网络断了，再试一次';
+  } finally {
+    clearInterval(timer);
+    $askBtn.disabled = false;
+    $askBtn.textContent = '备一册';
+    $askHint.classList.remove('busy');
+  }
+});
+
+/* 进页面 */
+BOOK = pickBook();
+paint();
+loadOpen().then(paint);
+</script>
+</body>
+</html>
