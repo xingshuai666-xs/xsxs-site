@@ -83,6 +83,21 @@
     opacity:0;transform:translateY(8px);transition:.2s;pointer-events:none;z-index:99}
   .toast.show{opacity:1;transform:none}
   .toast.err{background:var(--danger)}
+  .modal-mask{position:fixed;inset:0;background:rgba(15,28,48,.48);
+    display:flex;align-items:center;justify-content:center;padding:20px;z-index:120}
+  .modal-mask[hidden]{display:none}
+  .modal{width:100%;max-width:400px;background:var(--panel);border-radius:14px;
+    padding:26px 26px 22px;box-shadow:0 20px 50px rgba(10,20,40,.22);text-align:center;
+    animation:pop .2s ease-out}
+  @keyframes pop{from{opacity:0;transform:translateY(10px) scale(.97)}to{opacity:1;transform:none}}
+  .modal-icon{width:52px;height:52px;margin:0 auto 12px;border-radius:50%;
+    background:var(--ok-soft);color:var(--ok);display:flex;align-items:center;justify-content:center;
+    font-size:28px;font-weight:700;line-height:1}
+  .modal h3{margin:0 0 6px;font-size:19px}
+  .modal-lead{margin:0 0 14px;font-size:13px;color:var(--sub);line-height:1.65}
+  .modal-meta{background:var(--bg);border:1px solid var(--line);border-radius:8px;
+    padding:10px 12px;text-align:left;font-size:12px;color:var(--sub);margin-bottom:16px;line-height:1.9}
+  .modal-meta b{color:var(--ink);font-weight:600}
 </style>
 </head>
 <body>
@@ -209,6 +224,15 @@
   </div>
 </div>
 <div class="toast" id="toast"></div>
+<div class="modal-mask" id="successModal" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-icon" aria-hidden="true">✓</div>
+    <h3 id="modalTitle">提交成功</h3>
+    <p class="modal-lead">任务已保存并加入处理队列，后台程序会自动读取并执行；可在右侧「运行状态」查看进度。</p>
+    <div class="modal-meta" id="modalMeta"></div>
+    <button class="btn full" type="button" id="modalClose">知道了</button>
+  </div>
+</div>
 
 <script>
 const $ = s => document.querySelector(s);
@@ -224,6 +248,26 @@ function toast(msg, err){
   const t = $('#toast'); t.textContent = msg; t.className = 'toast show' + (err ? ' err' : '');
   clearTimeout(t._timer); t._timer = setTimeout(() => t.className = 'toast', 4200);
 }
+function showSuccessModal(t){
+  const rows = [
+    ['任务编号', t.id],
+    ['就诊人', t.patient_name],
+    ['医院', t.hospital],
+    ['挂号信息', t.keyword || ''],
+  ];
+  $('#modalMeta').innerHTML = rows.map(([k, v]) =>
+    `<div>${k}：<b>${esc(v)}</b></div>`).join('');
+  $('#successModal').hidden = false;
+  $('#modalClose').focus();
+}
+function closeSuccessModal(){ $('#successModal').hidden = true; }
+$('#modalClose').addEventListener('click', closeSuccessModal);
+$('#successModal').addEventListener('click', e => {
+  if (e.target.id === 'successModal') closeSuccessModal();
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') closeSuccessModal();
+});
 async function api(path, opts){
   const r = await fetch(path, opts);
   const d = await r.json();
@@ -348,7 +392,7 @@ $('#taskForm').addEventListener('submit', async e => {
     $('#idNumber').value = '';
     lastTaskId = d.task.id;
     renderStatus(d.task);
-    toast('已保存到 Redis，等待处理程序读取');
+    showSuccessModal(d.task);
   } catch(err){ toast(err.message, true); }
   finally { btn.disabled = false; }
 });
