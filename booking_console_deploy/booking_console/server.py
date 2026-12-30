@@ -28,6 +28,8 @@ from urllib.parse import parse_qs, urlparse
 
 import redis
 
+import booking_errors as BE
+
 BASE = Path(__file__).resolve().parent
 ROOT = BASE.parent
 HTML = BASE / "index.html"
@@ -186,7 +188,11 @@ def display_for(state):
 
 
 def public_task(task):
-    """对外输出的任务视图（不含证件号）。"""
+    """对外输出的任务视图（不含证件号），失败时附带结构化错误类型与排查建议。"""
+    err = BE.describe(task)
+    status_text = STATUS_TEXT.get(task["state"], "运行中 · 正在处理")
+    if err:
+        status_text = f"失败 · {err['error_title']}"
     return {
         "id": task["id"],
         "platform": task["platform"],
@@ -201,11 +207,15 @@ def public_task(task):
         "auto_type": task["auto_type"],
         "state": task["state"],
         "display_status": display_for(task["state"]),
-        "status_text": STATUS_TEXT.get(task["state"], "运行中 · 正在处理"),
+        "status_text": status_text,
         "created_at": task["created_at"],
         "logs": task["logs"],
         "latest_shot": task["latest_shot"],
         "doctor_expected": task["doctor_expected"],
+        "error_code": err["error_code"] if err else None,
+        "error_title": err["error_title"] if err else None,
+        "error_hint": err["error_hint"] if err else None,
+        "error_retryable": err["error_retryable"] if err else None,
     }
 
 

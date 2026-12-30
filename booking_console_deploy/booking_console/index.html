@@ -65,6 +65,17 @@
     min-height:190px;text-align:center;gap:14px}
   .status-panel .big{font-size:16px;font-weight:600}
   .status-panel .desc{font-size:12px;color:var(--sub);line-height:1.6}
+  .err-box{width:100%;display:flex;flex-direction:column;gap:6px;text-align:left;
+    background:rgba(180,35,24,.05);border:1px solid rgba(180,35,24,.18);
+    border-radius:8px;padding:10px 12px}
+  .err-box[hidden]{display:none}
+  .err-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .err-title{font-size:13px;font-weight:600;color:var(--danger)}
+  .err-tag{font-size:11px;color:var(--danger);border:1px solid rgba(180,35,24,.35);
+    border-radius:999px;padding:2px 8px;white-space:nowrap}
+  .err-tag.retry{color:var(--warn);border-color:rgba(180,83,9,.35)}
+  .err-hint{font-size:12px;color:#5b2b26;line-height:1.65}
+  .err-code{font-size:11px;color:var(--sub);font-family:ui-monospace,Menlo,monospace}
   .foot{font-size:12px;color:var(--sub);line-height:1.7}
   .foot ul{margin:6px 0;padding-left:20px}
   .toast{position:fixed;right:20px;bottom:20px;max-width:420px;padding:12px 16px;border-radius:8px;
@@ -184,6 +195,14 @@
           <div id="statusBadge"><span class="badge idle"><span class="dot"></span>等待提交</span></div>
           <div class="big" id="statusBig">尚未提交任务</div>
           <div class="desc" id="statusDesc">填写左侧信息并提交后，任务存入 Redis；外部处理程序读取后在这里显示处理状态。</div>
+          <div class="err-box" id="errorBox" hidden>
+            <div class="err-top">
+              <span class="err-title" id="errorTitle"></span>
+              <span class="err-tag" id="errorTag"></span>
+            </div>
+            <div class="err-hint" id="errorHint"></div>
+            <div class="err-code" id="errorCode"></div>
+          </div>
         </div>
       </div>
     </div>
@@ -344,7 +363,21 @@ function renderStatus(t){
   $('#headStatus').innerHTML = `<span class="badge ${cls}"><span class="dot"></span>${label}</span>`;
   $('#statusBadge').innerHTML = `<span class="badge ${cls}"><span class="dot"></span>${label}</span>`;
   $('#statusBig').textContent = label;
-  $('#statusDesc').textContent = t.status_text || '';
+  const failed = t.display_status === 'failed';
+  $('#statusDesc').textContent = failed && t.error_title
+    ? `失败 · ${t.error_title}` : (t.status_text || '');
+  const box = $('#errorBox');
+  if (failed && (t.error_title || t.error_hint)) {
+    $('#errorTitle').textContent = t.error_title || '执行失败';
+    $('#errorHint').textContent = t.error_hint || '';
+    const tag = $('#errorTag');
+    tag.textContent = t.error_retryable ? '可直接重试' : '需人工核对';
+    tag.className = 'err-tag' + (t.error_retryable ? ' retry' : '');
+    $('#errorCode').textContent = '错误码：' + (t.error_code || 'UNKNOWN');
+    box.hidden = false;
+  } else {
+    box.hidden = true;
+  }
 }
 async function pollStatus(){
   try {
